@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\Live.props" />
+
+  <PropertyGroup>
+    <!-- Each build loaded into a running game needs a name of its own; publish.ps1 sets ToolsBuild. -->
+    <AssemblyName>Live.Tools$(ToolsBuild)</AssemblyName>
+    <RootNamespace>Live.Tools</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Live.Protocol\Live.Protocol.csproj" />
+  </ItemGroup>
+
+</Project>

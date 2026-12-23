@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Builds against the game's own files, the mod loader's and Lethal Bots, whose bots it steers. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GameLibraries>$(LC_INSTALL)/Lethal Company_Data/Managed</GameLibraries>
+    <LoaderFolder>$(LC_BOT_GAME)/BepInEx</LoaderFolder>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="0Harmony" HintPath="$(LoaderFolder)/core/0Harmony.dll" Private="false" />
+    <Reference Include="BepInEx" HintPath="$(LoaderFolder)/core/BepInEx.dll" Private="false" />
+    <Reference Include="LethalBots" HintPath="$(LethalBotsLibrary)" Private="false" />
+    <Reference Include="com.sigurd.csync" HintPath="$(CSyncLibrary)" Private="false" />
+    <Reference Include="NavMeshLib" HintPath="$(NavMeshLibLibrary)" Private="false" />
+    <Reference Include="DunGen" HintPath="$(GameLibraries)/DunGen.dll" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(GameLibraries)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Unity.AI.Navigation" HintPath="$(GameLibraries)/Unity.AI.Navigation.dll" Private="false" />
+    <Reference Include="Unity.Netcode.Runtime" HintPath="$(GameLibraries)/Unity.Netcode.Runtime.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameLibraries)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.AIModule" HintPath="$(GameLibraries)/UnityEngine.AIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameLibraries)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(GameLibraries)/UnityEngine.PhysicsModule.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="RequireGame" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(LC_INSTALL)' == ''" Text="LC_INSTALL is not set: it is the game's install folder (see .env.example)" />
+    <Error Condition="'$(LC_BOT_GAME)' == ''" Text="LC_BOT_GAME is not set: it is the bot's own mod folder (see .env.example)" />
+    <Error Condition="!Exists('$(GameLibraries)/Assembly-CSharp.dll')" Text="LC_INSTALL has no game in it: $(LC_INSTALL)" />
+    <Error Condition="!Exists('$(LethalBotsLibrary)')" Text="Lethal Bots isn't installed in LC_BOT_GAME; publish.ps1 looks it up" />
+  </Target>
+
+</Project>

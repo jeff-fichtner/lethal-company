@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\Live.props" />
+
+  <ItemGroup>
+    <ProjectReference Include="..\Live.Protocol\Live.Protocol.csproj" />
+  </ItemGroup>
+
+</Project>

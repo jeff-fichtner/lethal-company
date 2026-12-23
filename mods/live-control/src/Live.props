@@ -1,0 +1,42 @@
+<Project>
+
+  <!-- What the projects loaded into the game share. They build against the game's own files and the mod loader's. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GameLibraries>$(LC_INSTALL)/Lethal Company_Data/Managed</GameLibraries>
+    <LoaderLibraries>$(LC_PROFILE)/BepInEx/core</LoaderLibraries>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.2" ExcludeAssets="runtime" />
+    <Reference Include="0Harmony" HintPath="$(LoaderLibraries)/0Harmony.dll" Private="false" />
+    <Reference Include="BepInEx" HintPath="$(LoaderLibraries)/BepInEx.dll" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(GameLibraries)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Assembly-CSharp-firstpass" HintPath="$(GameLibraries)/Assembly-CSharp-firstpass.dll" Private="false" />
+    <Reference Include="DissonanceVoip" HintPath="$(GameLibraries)/DissonanceVoip.dll" Private="false" />
+    <Reference Include="DunGen" HintPath="$(GameLibraries)/DunGen.dll" Private="false" />
+    <Reference Include="Unity.InputSystem" HintPath="$(GameLibraries)/Unity.InputSystem.dll" Private="false" />
+    <Reference Include="Unity.Netcode.Runtime" HintPath="$(GameLibraries)/Unity.Netcode.Runtime.dll" Private="false" />
+    <Reference Include="Unity.TextMeshPro" HintPath="$(GameLibraries)/Unity.TextMeshPro.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameLibraries)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.AIModule" HintPath="$(GameLibraries)/UnityEngine.AIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AnimationModule" HintPath="$(GameLibraries)/UnityEngine.AnimationModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AudioModule" HintPath="$(GameLibraries)/UnityEngine.AudioModule.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameLibraries)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(GameLibraries)/UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(GameLibraries)/UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ScreenCaptureModule" HintPath="$(GameLibraries)/UnityEngine.ScreenCaptureModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UI" HintPath="$(GameLibraries)/UnityEngine.UI.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="RequireGame" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(LC_INSTALL)' == ''" Text="LC_INSTALL is not set: it is the game's install folder (see .env.example)" />
+    <Error Condition="'$(LC_PROFILE)' == ''" Text="LC_PROFILE is not set: it is the r2modman profile folder (see .env.example)" />
+    <Error Condition="!Exists('$(GameLibraries)/Assembly-CSharp.dll')" Text="LC_INSTALL has no game in it: $(LC_INSTALL)" />
+    <Error Condition="!Exists('$(LoaderLibraries)/BepInEx.dll')" Text="LC_PROFILE has no BepInEx (the mod loader): $(LC_PROFILE)" />
+  </Target>
+
+</Project>

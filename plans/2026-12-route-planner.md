@@ -1,0 +1,92 @@
+# Route planner
+
+**Status:** building
+**Started:** 2026-12-11
+
+## Goal
+A route planner that guides Jeff through the facility: which scrap to grab, in what order, and
+when to head back, drawn as a line on the floor to follow. Jeff follows the route himself; the
+planner's behavior is ours to own and tune.
+
+## Score
+A run is scored by how many moons it gets through before a quota is missed. There is no
+real-time clock. Each in-game day still ends when the ship leaves at midnight, so the planner
+aims for the biggest haul per day, not the quickest exit.
+
+## Approach
+Start from existing mods wherever one does the job. Ours is the planner: which scrap, in what
+order, and when to head back.
+
+| Piece | Comes from |
+|---|---|
+| Line to the exits | LeadMeOut, as it is |
+| Bot that walks, grabs, flees and returns to the ship | Lethal Bots, with our planner choosing its next item |
+| Same maze again, skipped waits | Imperium, as it is |
+| A bot's view on the ship's screen | OpenBodyCams, as it is |
+| Reading the game, measuring hauls | Our [live control](../mods/live-control/) |
+| The planner, and the line for its route | Ours |
+
+## Steps
+1. **Trial (passed 2026-12-16):** LeadMeOut, Lethal Bots and Imperium run together in the bot's
+   game, and a bot brings scrap back to the ship.
+2. **Camera (passed 2026-12-16):** the ship's normal switch button cycles to a bot, and the screen shows its view.
+3. **Best loop (built 2026-12-16):** the planner picks the scrap and the order to collect it, then the way back.
+   The bot follows it.
+4. **Tuning:** replay the same maze from its seed, change the planner, and compare the haul with
+   Lethal Bots' own choice, which is the nearest scrap it can see. Then the same on other seeds.
+   First comparison done 2026-12-16, below.
+5. **Route for Jeff:** the planner's route drawn on the floor to follow.
+
+## Inputs → Outputs
+The maze layout, exits, scrap positions and values, the time of day → a route drawn in the
+world.
+
+## Constraints
+- Game: Steam build 22825947 (2026-04-29), Unity 2022.3.62f2, Mono.
+- Loaded by BepInEx through r2modman.
+- Must work alongside the reserved-slot mods in the `Default` profile, which change how much
+  Jeff can carry.
+- Not yet checked against the game's code: that the paths are readable as soon as the ship
+  lands.
+- Known trouble in Lethal Bots: at the Company a bot can't find its way back to the ship, and a
+  beehive beside the path can hold a bot in the ship's doorway for hours.
+- LeadMeOut and Lethal Bots ask for everyone in the lobby to have them installed.
+- Lethal Bots is MIT and Apache 2.0: its code can be changed and shared with its license file.
+  Imperium is GPL 3.0 and LeadMeOut's repository states no license: use both, copy from neither.
+
+## Mods used
+- [live-control](../mods/live-control/) (ours)
+- [route-planner](../mods/route-planner/) (ours)
+- [LeadMeOut](https://thunderstore.io/c/lethal-company/p/Yakka_Productions/LeadMeOut/) 2.0.1
+- [Lethal Bots](https://thunderstore.io/c/lethal-company/p/TRizzle/LethalBots/) 13.1.1
+- [Imperium](https://thunderstore.io/c/lethal-company/p/giosuel/Imperium/) 1.4.0
+- [OpenBodyCams](https://thunderstore.io/c/lethal-company/p/Zaggy1024/OpenBodyCams/) 3.0.13, with
+  its ship upgrade turned off (otherwise the camera waits for an antenna from the store)
+
+Two dependencies need newer versions than the mods list: NavMeshLib 3.2.4 (with 3.0.0 the bots
+stand still) and FixPluginTypesSerialization 1.1.4 (with 1.1.1 the bots' settings don't load).
+
+## Comparison, 2026-12-16
+41 Experimentation, clear weather, day 1, one bot, a fresh game for each run, one run per cell.
+Bots due back at 18:36. The Apparatus (80 on each map) was off limits and is not in the totals.
+
+| Seed | On the map | Planner | Lethal Bots alone |
+|---|---|---|---|
+| 73310272 | 191 | 175 | 121 |
+| 1001 | 255 | 148 | 66 |
+| 2002 | 198 | 147 | 0 |
+| 3003 | 301 | 263 | 205 |
+| 4004 | 282 | 154 | 83 |
+| **Total** | **1227** | **887 (72%)** | **475 (39%)** |
+
+- The 0 is a fault in Lethal Bots: a bot whose slots are full of keys stands at the entrance all
+  day. Without that seed it is 740 against 475.
+- No bot died. With one run each, how much the result varies from run to run is unknown.
+- The planner's bot stops when no further round trip fits before it is due back, between about
+  15:00 and 17:30 in these runs.
+- The same seed gives the same maze and scrap in every fresh game.
+- Not tried: other moons and weather in a comparison, several bots at once, the Apparatus allowed,
+  a later return time.
+- The planner takes no account of monsters.
+
+## Notes & screenshots
