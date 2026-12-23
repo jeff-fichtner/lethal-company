@@ -19,6 +19,9 @@ internal static class ItemEdits
     private const double Apart = 0.2;
     private const int InARow = 8;
 
+    /// <summary>With a ship full of items worth this much, the game's sums still fit its numbers.</summary>
+    private const int MostValue = 1000000;
+
     public static void Apply(SaveDocument save, JObject[] set, int[] remove, JObject[] add, List<string> done)
     {
         var items = ShipItems.Read(save);
@@ -82,7 +85,7 @@ internal static class ItemEdits
         {
             throw new ToolException($"{kind.Name} is not scrap: a save has no value for it");
         }
-        return Number(asked, "value", null);
+        return Number(asked, "value", MostValue + 1);
     }
 
     private static int? DetailOf(ItemKind kind, JObject asked)
@@ -149,14 +152,14 @@ internal static class ItemEdits
         return asked[name] != null && asked[name]!.Type != JTokenType.Null;
     }
 
-    /// <summary>A whole number from 0, below the limit when there is one.</summary>
-    private static int? Number(JObject asked, string name, int? limit)
+    /// <summary>A whole number from 0, below the limit.</summary>
+    private static int? Number(JObject asked, string name, int limit)
     {
         if (!Given(asked, name))
         {
             return null;
         }
-        var most = (limit ?? int.MaxValue) - 1;
+        var most = limit - 1;
         if (asked[name] is JValue { Value: long or int } value && (long)value is var number && number >= 0 && number <= most)
         {
             return (int)number;

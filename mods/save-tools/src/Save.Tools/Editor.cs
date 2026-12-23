@@ -7,8 +7,6 @@ public sealed record EditAnswer(string Copy, IReadOnlyList<string> Done, IReadOn
 /// <summary>Makes an edit, checks that it touched nothing else, and writes the copy.</summary>
 public static class Editor
 {
-    private const string General = "LCGeneralSaveData";
-
     public static EditAnswer Edit(SaveShelf shelf, SaveFile file, ShipEdit edit)
     {
         if (file.Kind == SaveKind.General)
@@ -23,7 +21,8 @@ public static class Editor
         {
             throw new ToolException($"{file.Name} doesn't come out the same when it is written back unchanged, so a copy could lose something");
         }
-        var note = edit.UsesLists ? CheckVersion(file) : null;
+        var version = SaveShelf.GameVersion(file);
+        var note = edit.UsesLists ? CheckVersion(version) : null;
         var (edited, done) = edit.Apply(file.Document);
         var changed = SaveChange.Between(file.Document, edited);
         if (changed.Count == 0)
@@ -38,7 +37,7 @@ public static class Editor
         {
             throw new InvalidOperationException($"The edit reached keys it has no business with: {string.Join(", ", stray)}");
         }
-        var copy = shelf.Write(file.Name, edited);
+        var copy = shelf.Write(file.Name, edited, version);
         var written = SaveChange.Between(file.Document, copy.Document);
         var unchanged = file.Document.Keys.Count(k => file.Document.Entry(k) == copy.Document.Entry(k));
         return new EditAnswer(copy.Path, done, written, unchanged, note);
@@ -46,15 +45,13 @@ public static class Editor
 
     /// <summary>
     /// Saves name items, furniture and moons by their number in the game's lists, so the lists here have to be
-    /// those of the game that plays the save. The general file beside the save says which version that is.
+    /// those of the game that plays the save.
     /// </summary>
-    private static string? CheckVersion(SaveFile file)
+    private static string? CheckVersion(int? version)
     {
-        var general = Path.Combine(Path.GetDirectoryName(file.Path)!, General);
-        var version = File.Exists(general) ? SaveFile.Open(general).Document.Int("LastVerPlayed") : null;
         if (version == null)
         {
-            return $"No file beside this save tells the game's version. Items, furniture and moons are numbered as in version {GameLists.Version}";
+            return $"Nothing beside this save tells the game's version. Items, furniture and moons are numbered as in version {GameLists.Version}";
         }
         return version == GameLists.Version
             ? null

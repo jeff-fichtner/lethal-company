@@ -25,7 +25,7 @@ public sealed class SaveDocument
     {
         try
         {
-            using var reader = new JsonTextReader(new StringReader(text)) { DateParseHandling = DateParseHandling.None };
+            using var reader = new JsonTextReader(new StringReader(GameText.ToJson(text))) { DateParseHandling = DateParseHandling.None };
             var root = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
             foreach (var entry in root.Properties())
             {
@@ -45,7 +45,7 @@ public sealed class SaveDocument
     /// <summary>The text the game's library writes for these values.</summary>
     public string Write()
     {
-        return _root.ToString(Formatting.None);
+        return GameText.Write(_root);
     }
 
     public SaveDocument Copy()

@@ -34,6 +34,15 @@ public sealed class ServerTests : IDisposable
         var refusal = await Ask(server, "tools/call", new { name = "edit_save", arguments = new { save, moon = "Endor" } });
         Assert.True((bool)refusal["isError"]!);
 
+        foreach (var arguments in new object[] { new { save, credits = 4999.6 }, new { save, credits = true }, new { save, removeItems = new[] { 0.6 } } })
+        {
+            refusal = await Ask(server, "tools/call", new { name = "edit_save", arguments });
+            Assert.Contains("whole number", (string?)refusal["content"]![0]!["text"]);
+        }
+
+        var all = await Call(server, "read_save", new { save, all = true });
+        Assert.Equal("3.34631729", all["values"]!["shipGrabbableItemPos"]![0]!["x"]!.ToString(Newtonsoft.Json.Formatting.None));
+
         server.StandardInput.Close();
         await server.WaitForExitAsync(TestContext.Current.CancellationToken);
         Assert.Equal(0, server.ExitCode);

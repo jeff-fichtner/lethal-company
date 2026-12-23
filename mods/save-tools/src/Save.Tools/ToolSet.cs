@@ -1,4 +1,6 @@
 using Live.Protocol;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
 
 namespace Save.Tools;
@@ -19,7 +21,40 @@ public static class ToolSet
             "1.0",
             "Reads Lethal Company's save files and writes changed copies. The saves themselves are never written. An edited copy only counts once the player puts it in the game's save folder, with the game closed.",
             catalog.List,
-            (name, arguments) => new Answer(catalog.Call(name, arguments)));
+            (name, arguments) =>
+            {
+                CheckWholeNumbers(catalog, name, arguments);
+                return new Answer(Write(catalog.Call(name, arguments)));
+            });
+    }
+
+    /// <summary>The library that calls the tools rounds a fraction to a whole number; an edit must not guess.</summary>
+    private static void CheckWholeNumbers(ToolCatalog catalog, string tool, JObject arguments)
+    {
+        var known = catalog.List().FirstOrDefault(t => (string?)t["name"] == tool)?["inputSchema"]?["properties"];
+        foreach (var argument in arguments.Properties().Where(a => a.Value.Type != JTokenType.Null))
+        {
+            var schema = known?[argument.Name];
+            if ((string?)schema?["type"] == "integer" && argument.Value.Type != JTokenType.Integer)
+            {
+                throw new ToolException($"{argument.Name} must be a whole number, not {argument.Value.ToString(Formatting.None)}");
+            }
+            if ((string?)schema?["items"]?["type"] == "integer" && argument.Value.Any(n => n.Type != JTokenType.Integer))
+            {
+                throw new ToolException($"{argument.Name} must be whole numbers, not {argument.Value.ToString(Formatting.None)}");
+            }
+        }
+    }
+
+    /// <summary>An answer as text, with every number as the save has it.</summary>
+    private static string Write(object? answer)
+    {
+        var settings = new JsonSerializerSettings
+        {
+            NullValueHandling = NullValueHandling.Ignore,
+            Converters = [new StringEnumConverter()],
+        };
+        return JsonConvert.SerializeObject(answer, Formatting.None, settings);
     }
 
     [LiveTool("list_saves", "Every save in the save folders, and every edited copy.")]

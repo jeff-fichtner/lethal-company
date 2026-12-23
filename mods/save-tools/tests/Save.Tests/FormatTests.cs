@@ -31,6 +31,13 @@ public class FormatTests
         Assert.Equal(MadeUp.Ship, SaveDocument.Parse(MadeUp.Ship, "made up").Write());
     }
 
+    [Fact]
+    public void TextWithSlashesAndCurlyQuotes_IsReadAsTheGameMeansIt()
+    {
+        var save = SaveDocument.Parse(MadeUp.Ship, "made up");
+        Assert.Equal("""{"é":"a\nb/c “d” \/"}""", (string?)save.Value("SomeMod"));
+    }
+
     [Theory]
     [InlineData(10)]
     [InlineData(64)]
@@ -63,8 +70,8 @@ public class FormatTests
     {
         using var made = new MadeUp();
         var file = made.Put();
-        var one = made.Shelf.Write(file.Name, file.Document);
-        var two = made.Shelf.Write(file.Name, file.Document);
+        var one = made.Shelf.Write(file.Name, file.Document, null);
+        var two = made.Shelf.Write(file.Name, file.Document, null);
         Assert.NotEqual(one.Path, two.Path);
         Assert.NotEqual(one.Start, two.Start);
         Assert.Equal(one.Document.Write(), two.Document.Write());

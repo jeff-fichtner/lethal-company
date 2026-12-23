@@ -16,12 +16,12 @@ Each was checked against how the game (version 81) loads it.
 
 | Argument | Sets | Good to know |
 |---|---|---|
-| `credits` | The crew's credits | The game adds a saved refund to them on load, so that is set to 0 |
-| `quota`, `filled` | The profit quota, and how much of it is filled | |
+| `credits` | The crew's credits, up to 10,000,000 | The game cuts more than that at the next purchase. It adds a saved refund to them on load, so that is set to 0 |
+| `quota`, `filled` | The profit quota, and how much of it is filled | Up to 1,000,000,000, the game's own limit for a quota |
 | `days` | Whole days left, 0 to 3 | Written as the time the game itself has left with that many days to go |
 | `moon` | The moon the ship is at | |
 | `seed` | The weather and the shop's sales until the next landing | Landing draws a new seed, so it never chooses the maze |
-| `setItems`, `removeItems`, `addItems` | The items in the ship: kind, value, place, shells, how full a can is, what a gift holds | 400 at most: the game saves no more |
+| `setItems`, `removeItems`, `addItems` | The items in the ship: kind, value, place, shells, how full a can is, what a gift holds | 400 at most: the game saves no more. A value is 1,000,000 at most, so that the game's sums fit |
 | `buy`, `takeBack` | Furniture, upgrades and suits | A new piece stands where the shop delivers it |
 
 ## What can't, and why
@@ -43,7 +43,7 @@ library the game uses, packs a file; [es3-editor](https://github.com/alextusinea
 editor for it. No code is taken from either.
 
 `GameLists.cs` holds the names behind the numbers, from version 81. When the general file beside a save says another
-version last played it, edits that use those numbers are refused. After an update, read the
+version last played it, edits that use those numbers are refused, on its copies too. After an update, read the
 lists again with live control: `StartOfRound.Instance.allItemsList.itemsList`, `.unlockablesList.unlockables` and `.levels`.
 
 ## Settings

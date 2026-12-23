@@ -36,6 +36,12 @@ public sealed record ShipEdit
     private const string MoonKey = "CurrentPlanetID";
     private const string SeedKey = "RandomSeed";
 
+    /// <summary>The game cuts credits to this at the next purchase.</summary>
+    private const int MostCredits = 10000000;
+
+    /// <summary>The game's own limit for a quota. The game adds each sale to what is filled, and this leaves room for that.</summary>
+    private const int MostQuota = 1000000000;
+
     /// <summary>The seeds the game itself draws are below this.</summary>
     private const int SeedLimit = 100000000;
 
@@ -103,7 +109,7 @@ public sealed record ShipEdit
     {
         if (Credits != null)
         {
-            SetWhole(save, CreditsKey, "credits", Credits.Value, int.MaxValue, done);
+            SetWhole(save, CreditsKey, "credits", Credits.Value, MostCredits, done);
             // The game adds the refund to the credits as it loads them.
             if (save.Int(RefundKey) is int refund && refund != 0)
             {
@@ -113,11 +119,11 @@ public sealed record ShipEdit
         }
         if (Quota != null)
         {
-            SetWhole(save, QuotaKey, "quota", Quota.Value, int.MaxValue, done);
+            SetWhole(save, QuotaKey, "quota", Quota.Value, MostQuota, done);
         }
         if (Filled != null)
         {
-            SetWhole(save, FilledKey, "filled", Filled.Value, int.MaxValue, done);
+            SetWhole(save, FilledKey, "filled", Filled.Value, MostQuota, done);
         }
         if (Days != null)
         {

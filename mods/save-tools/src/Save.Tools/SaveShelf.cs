@@ -6,6 +6,9 @@ namespace Save.Tools;
 /// <summary>Finds saves by name, and puts edited copies in the folder for them.</summary>
 public sealed class SaveShelf
 {
+    private const string General = "LCGeneralSaveData";
+    private const string VersionFile = "game-version.txt";
+
     private readonly SaveSettings _settings;
 
     public SaveShelf(SaveSettings settings)
@@ -40,17 +43,22 @@ public sealed class SaveShelf
     }
 
     /// <summary>
-    /// Writes a copy into a new folder of its own, under the name the game looks for, and reads it back.
+    /// Writes a copy into a new folder of its own, under the name the game looks for, and reads it back. The game's
+    /// version, when known, goes beside it, so that the copy can be edited in its turn.
     /// </summary>
-    public SaveFile Write(string name, SaveDocument document)
+    public SaveFile Write(string name, SaveDocument document, int? gameVersion)
     {
-        var folder = NewFolder();
+        var folder = Directory.CreateDirectory(Path.Combine(_settings.Copies, NewName())).FullName;
         var path = Path.Combine(folder, name);
         try
         {
             using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
             {
                 stream.Write(PackedSave.Pack(PackedSave.NewStart(), document.Write()));
+            }
+            if (gameVersion != null)
+            {
+                File.WriteAllText(Path.Combine(folder, VersionFile), gameVersion.Value.ToString(CultureInfo.InvariantCulture));
             }
             var copy = SaveFile.Open(path);
             if (!copy.WritesBackTheSame || copy.Document.Write() != document.Write())
@@ -61,10 +69,31 @@ public sealed class SaveShelf
         }
         catch
         {
-            File.Delete(path);
-            Directory.Delete(folder);
+            Directory.Delete(folder, recursive: true);
             throw;
         }
+    }
+
+    /// <summary>
+    /// The version of the game that last played the saves in this one's folder: from the general file beside a save, or
+    /// the note beside a copy. Null when neither tells.
+    /// </summary>
+    public static int? GameVersion(SaveFile file)
+    {
+        var folder = Path.GetDirectoryName(file.Path)!;
+        var general = Path.Combine(folder, General);
+        if (File.Exists(general))
+        {
+            return SaveFile.Open(general).Document.Int("LastVerPlayed");
+        }
+        var note = Path.Combine(folder, VersionFile);
+        if (!File.Exists(note))
+        {
+            return null;
+        }
+        return int.TryParse(File.ReadAllText(note), CultureInfo.InvariantCulture, out var version)
+            ? version
+            : throw new ToolException($"{note} doesn't hold a version of the game");
     }
 
     public static IEnumerable<string> SavesIn(string folder)
@@ -74,18 +103,11 @@ public sealed class SaveShelf
             .Order(StringComparer.Ordinal);
     }
 
-    private string NewFolder()
+    /// <summary>The time, and a part no other server writing at that moment has.</summary>
+    private static string NewName()
     {
         var time = DateTime.Now.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture);
-        for (var number = 1; ; number++)
-        {
-            var folder = Path.Combine(_settings.Copies, number == 1 ? time : $"{time}-{number}");
-            if (!Path.Exists(folder))
-            {
-                Directory.CreateDirectory(folder);
-                return folder;
-            }
-        }
+        return $"{time}-{Guid.NewGuid():N}";
     }
 
     private static bool Same(string a, string b)

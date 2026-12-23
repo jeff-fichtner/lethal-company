@@ -21,6 +21,12 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void NoFolderAtAll_IsRefused()
+    {
+        Assert.Contains("names no folder", Assert.Throws<InvalidOperationException>(() => MadeUp.Settings(" ; ", _made.Copies)).Message);
+    }
+
+    [Fact]
     public void AFolderThatIsNotThere_IsNamed()
     {
         var gone = Path.Combine(_made.Saves, "gone");
@@ -42,7 +48,7 @@ public sealed class SettingsTests : IDisposable
     {
         var file = _made.Put();
         Assert.Equal(file.Path, _made.Shelf.Find("lcsavefile1"));
-        var copy = _made.Shelf.Write(file.Name, file.Document);
+        var copy = _made.Shelf.Write(file.Name, file.Document, null);
         Assert.Contains(copy.Path, Assert.Throws<Live.Protocol.ToolException>(() => _made.Shelf.Find("LCSaveFile1")).Message);
         Assert.Equal(file.Path, _made.Shelf.Find(file.Path.Replace('\\', '/')));
         Assert.Throws<Live.Protocol.ToolException>(() => _made.Shelf.Find("LCSaveFile2"));

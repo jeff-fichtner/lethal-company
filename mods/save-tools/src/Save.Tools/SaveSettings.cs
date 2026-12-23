@@ -35,10 +35,13 @@ public sealed class SaveSettings
     /// <summary>The folders in LC_SAVES, which is all that reading needs.</summary>
     public static IReadOnlyList<string> ReadSaves(Func<string, string?> read)
     {
-        return Required(read, "LC_SAVES")
+        var folders = Required(read, "LC_SAVES")
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(f => Folder("LC_SAVES", f))
             .ToList();
+        return folders.Count > 0
+            ? folders
+            : throw new InvalidOperationException("LC_SAVES names no folder");
     }
 
     /// <summary>Where the game keeps its saves on every Windows machine.</summary>

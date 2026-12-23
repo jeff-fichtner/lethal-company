@@ -118,6 +118,9 @@ public sealed class EditTests : IDisposable
         { "changes nothing", new ShipEdit() },
         { "changes nothing", new ShipEdit { Credits = 603 } },
         { "from 0", new ShipEdit { Credits = -1 } },
+        { "from 0 to 10000000", new ShipEdit { Credits = 10000001 } },
+        { "from 0 to 1000000000", new ShipEdit { Filled = int.MaxValue } },
+        { "from 0 to 1000000", Adding(new { item = "Mug", value = 1000001 }) },
         { "from 0 to 99999999", new ShipEdit { Seed = 100000000 } },
         { "days must be 0 to 3", new ShipEdit { Days = 4 } },
         { "no moon named Endor", new ShipEdit { Moon = "Endor" } },
@@ -195,7 +198,18 @@ public sealed class EditTests : IDisposable
     {
         _made.Put("""{"LastVerPlayed":{"__type":"int","value":82}}""", "LCGeneralSaveData");
         Assert.Contains("version 82", Assert.Throws<ToolException>(() => _made.Edit(new ShipEdit { Moon = "Titan" })).Message);
-        Assert.Equal(5, _made.Edit(new ShipEdit { Credits = 5 }).Copy.Int("GroupCredits"));
+        var (answer, copy) = _made.Edit(new ShipEdit { Credits = 5 });
+        Assert.Equal(5, copy.Int("GroupCredits"));
+        Assert.Contains("version 82", Assert.Throws<ToolException>(() => _made.Edit(new ShipEdit { Moon = "Titan" }, SaveFile.Open(answer.Copy))).Message);
+    }
+
+    [Fact]
+    public void ManyServersAtOnce_EachKeepTheirCopy()
+    {
+        var file = _made.Put();
+        var copies = new System.Collections.Concurrent.ConcurrentBag<(int Credits, string Path)>();
+        Parallel.For(0, 200, number => copies.Add((number, Editor.Edit(new SaveShelf(MadeUp.Settings(_made.Saves, _made.Copies)), file, new ShipEdit { Credits = number }).Copy)));
+        Assert.All(copies, copy => Assert.Equal(copy.Credits, SaveFile.Open(copy.Path).Document.Int("GroupCredits")));
     }
 
     private static ShipEdit Adding(object item)
