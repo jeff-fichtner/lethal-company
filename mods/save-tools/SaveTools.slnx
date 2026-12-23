@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Save.Tools/Save.Tools.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Save.Tests/Save.Tests.csproj" />
+    <Project Path="tests/Save.RealTests/Save.RealTests.csproj" />
+  </Folder>
+</Solution>
