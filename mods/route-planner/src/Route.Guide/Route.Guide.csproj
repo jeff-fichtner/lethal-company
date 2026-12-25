@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Builds against the game's own files and the mod loader's, and needs no other mod: the player's game has no bots. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GameLibraries>$(LC_INSTALL)/Lethal Company_Data/Managed</GameLibraries>
+    <LoaderFolder>$(LC_BOT_GAME)/BepInEx</LoaderFolder>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The planning is the bots' own; measuring ways past dangers is live control's. -->
+    <Compile Include="..\Route.Planner\Thinking\*.cs" LinkBase="Planning" />
+    <Compile Include="..\..\..\live-control\src\Live.Tools\Thinking\Way.cs" LinkBase="Planning" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="BepInEx" HintPath="$(LoaderFolder)/core/BepInEx.dll" Private="false" />
+    <Reference Include="Assembly-CSharp" HintPath="$(GameLibraries)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Unity.InputSystem" HintPath="$(GameLibraries)/Unity.InputSystem.dll" Private="false" />
+    <Reference Include="Unity.Netcode.Runtime" HintPath="$(GameLibraries)/Unity.Netcode.Runtime.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(GameLibraries)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.AIModule" HintPath="$(GameLibraries)/UnityEngine.AIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.AnimationModule" HintPath="$(GameLibraries)/UnityEngine.AnimationModule.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameLibraries)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(GameLibraries)/UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.PhysicsModule" HintPath="$(GameLibraries)/UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(GameLibraries)/UnityEngine.TextRenderingModule.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="RequireGame" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(LC_INSTALL)' == ''" Text="LC_INSTALL is not set: it is the game's install folder (see .env.example)" />
+    <Error Condition="'$(LC_BOT_GAME)' == ''" Text="LC_BOT_GAME is not set: it is the bot's own mod folder (see .env.example)" />
+    <Error Condition="!Exists('$(GameLibraries)/Assembly-CSharp.dll')" Text="LC_INSTALL has no game in it: $(LC_INSTALL)" />
+    <Error Condition="!Exists('$(LoaderFolder)/core/BepInEx.dll')" Text="LC_BOT_GAME has no BepInEx (the mod loader): $(LC_BOT_GAME)" />
+  </Target>
+
+</Project>

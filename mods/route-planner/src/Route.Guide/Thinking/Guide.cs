@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Route.Planner.Thinking;
+
+namespace Route.Guide.Thinking
+{
+    /// <summary>
+    /// Keeps the player's course. The errand stands until something happens to it, so that the line doesn't jump
+    /// about; the way to its next stop follows the player.
+    /// </summary>
+    public sealed class Guide
+    {
+        /// <summary>This much further from the next stop than before, the player is going somewhere else.</summary>
+        public const float Strayed = 15f;
+
+        private readonly IGround _ground;
+        private readonly Pace _pace;
+        private Level? _level;
+        private Ways? _ways;
+        private Errand? _errand;
+        private Course? _course;
+        private (bool inside, bool aboard, int hands, int free, bool carrying, bool both) _for;
+        private HashSet<int> _things = new HashSet<int>();
+        private float _nearest;
+        private Stop _nearestTo;
+
+        /// <param name="pace">Its hands are not used: the scene tells how many are there for scrap.</param>
+        public Guide(IGround ground, Pace pace)
+        {
+            _ground = ground;
+            _pace = pace;
+        }
+
+        /// <summary>How often an errand was chosen, for the log and the tests.</summary>
+        public int Plans { get; private set; }
+
+        public void Forget()
+        {
+            _level = null;
+            _errand = null;
+            _course = null;
+        }
+
+        /// <summary>
+        /// Measures between the places of the level for as long as <paramref name="goOn"/> allows, and tells whether
+        /// all of it is known. A big facility takes too long for one frame.
+        /// </summary>
+        public bool Measure(Scene scene, Level level, Func<bool> goOn)
+        {
+            var ways = On(level);
+            foreach (var (from, to) in Pairs(scene, level))
+            {
+                if (ways.Knows(from, to))
+                {
+                    continue;
+                }
+                if (!goOn())
+                {
+                    return false;
+                }
+                ways.Known(from, to);
+            }
+            return true;
+        }
+
+        /// <summary>The course from where the player stands now, or null when there is none to show.</summary>
+        public Course? Update(Scene scene, Level level)
+        {
+            var ways = On(level);
+            var now = (scene.Inside, scene.Aboard, scene.Hands, scene.FreeHands, scene.Carrying, scene.HoldsBothHands);
+            var sameSide = _for.inside == scene.Inside;
+            var happened = _errand == null || now != _for || !_things.SetEquals(scene.Things.Select(t => t.Id));
+            var course = happened ? null : Course.Of(_errand!, scene, level, ways, _pace);
+            if (!happened && course == null)
+            {
+                // In the air or in the elevator no way leads from here: the course stands until the player is on the ground.
+                return _course;
+            }
+            if (happened || IsLate(course!, scene) || HasStrayed(course!))
+            {
+                var errand = Choose(scene, level, ways);
+                course = Course.Of(errand, scene, level, ways, _pace);
+                if (course == null)
+                {
+                    return sameSide ? _course : _course = null;
+                }
+                _errand = errand;
+                _for = now;
+                _things = new HashSet<int>(scene.Things.Select(t => t.Id));
+                Plans++;
+                Reach(course);
+            }
+            _course = course;
+            return course;
+        }
+
+        private static bool IsLate(Course course, Scene scene)
+        {
+            return course.Errand.Things.Count > 0 && course.Seconds > scene.SecondsLeft;
+        }
+
+        private bool HasStrayed(Course course)
+        {
+            if (course.Legs.Count == 0)
+            {
+                return false;
+            }
+            var first = course.Legs[0];
+            if (first.To != _nearestTo || first.Walk.Metres < _nearest)
+            {
+                Reach(course);
+                return false;
+            }
+            return first.Walk.Metres > _nearest + Strayed;
+        }
+
+        private void Reach(Course course)
+        {
+            if (course.Legs.Count > 0)
+            {
+                _nearestTo = course.Legs[0].To;
+                _nearest = course.Legs[0].Walk.Metres;
+            }
+        }
+
+        private Ways On(Level level)
+        {
+            if (_ways == null || !ReferenceEquals(level, _level))
+            {
+                _ways = new Ways(_ground, level);
+                _level = level;
+                _errand = null;
+            }
+            return _ways;
+        }
+
+        private static IEnumerable<(Vector3 from, Vector3 to)> Pairs(Scene scene, Level level)
+        {
+            foreach (var door in level.Doors)
+            {
+                yield return (level.Ship, door.Outside);
+                yield return (door.Outside, level.Ship);
+                foreach (var thing in scene.Things)
+                {
+                    yield return (door.Inside, thing.At);
+                    yield return (thing.At, door.Inside);
+                }
+            }
+            foreach (var thing in scene.Things)
+            {
+                foreach (var other in scene.Things.Where(o => o != thing))
+                {
+                    yield return (thing.At, other.At);
+                }
+            }
+        }
+
+        private Errand Choose(Scene scene, Level level, Ways ways)
+        {
+            var things = scene.Things;
+            var doors = level.Doors;
+            if (doors.Count == 0 || (!scene.Inside && !scene.Aboard && scene.Carrying))
+            {
+                // What is carried goes aboard first.
+                return new Errand(null, new Thing[0], 0);
+            }
+            var between = new float[things.Count, things.Count];
+            var doorToPiece = new float[doors.Count, things.Count];
+            var pieceToDoor = new float[things.Count, doors.Count];
+            for (var i = 0; i < things.Count; i++)
+            {
+                for (var j = 0; j < things.Count; j++)
+                {
+                    between[i, j] = i == j ? 0 : ways.Known(things[i].At, things[j].At);
+                }
+                for (var d = 0; d < doors.Count; d++)
+                {
+                    doorToPiece[d, i] = ways.Known(doors[d].Inside, things[i].At);
+                    pieceToDoor[i, d] = ways.Known(things[i].At, doors[d].Inside);
+                }
+            }
+            // The planner counts one way for ship and door; going back can take another.
+            var shipToDoor = doors
+                .Select(d => Math.Max(ways.Known(level.Ship, d.Outside), ways.Known(d.Outside, level.Ship)))
+                .ToArray();
+            var map = new DayMap(things.Select(t => t.Piece).ToList(), between, doorToPiece, pieceToDoor, shipToDoor);
+            var standing = new Standing
+            {
+                Inside = scene.Inside,
+                ToPiece = scene.Inside ? things.Select(t => ways.Cost(scene.Me, t.At)).ToArray() : new float[0],
+                ToDoor = doors.Select(d => ways.Cost(scene.Me, scene.Inside ? d.Inside : d.Outside)).ToArray(),
+                FreeHands = scene.FreeHands,
+                Carrying = scene.Carrying,
+                HoldsBothHands = scene.HoldsBothHands,
+                Weight = scene.Weight,
+                SecondsLeft = scene.SecondsLeft,
+            };
+            var pace = new Pace
+            {
+                Hands = scene.Hands,
+                MetresPerSecond = _pace.MetresPerSecond,
+                SecondsPerPiece = _pace.SecondsPerPiece,
+                SecondsPerDoor = _pace.SecondsPerDoor,
+                SecondsAtShip = _pace.SecondsAtShip,
+            };
+            var day = DayPlanner.Plan(map, standing, pace);
+            var trip = day.Trips.FirstOrDefault();
+            if (trip == null)
+            {
+                return new Errand(null, new Thing[0], day.Value);
+            }
+            return new Errand(trip.Door == null ? null : doors[trip.Door.Value], trip.Pieces.Select(i => things[i]).ToList(), day.Value);
+        }
+    }
+}
