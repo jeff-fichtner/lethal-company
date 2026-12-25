@@ -7,10 +7,14 @@ namespace Live.Tools
     /// <summary>The ship as the game's save would hold it, to set beside a save file.</summary>
     public static class ShipTools
     {
-        [LiveTool("ship", "What saving now would write down: credits, quota, time left, moon, seed, every item lying in the ship with its place, and the furniture, upgrades and suits bought. Kinds are the game's own numbers, as in a save file.")]
+        [LiveTool("ship", "In orbit, what saving now would write down: credits, quota, time left, moon, seed, every item lying in the ship with its place, and the furniture, upgrades and suits bought. Kinds are the game's own numbers, as in a save file.")]
         public static object Ship()
         {
             var round = Here.Round;
+            if (!round.inShipPhase)
+            {
+                throw new ToolException("The game saves the run in orbit only; on a moon, game_state and surroundings tell what is where");
+            }
             var clock = Here.Clock;
             var kinds = round.allItemsList.itemsList;
             var bought = round.unlockablesList.unlockables;

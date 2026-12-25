@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Linq;
 using Live.Protocol;
+using Live.Tools.Thinking;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Object = UnityEngine.Object;
@@ -41,9 +42,9 @@ namespace Live.Tools
         [LiveTool("press", "Presses or holds a key of the game's keyboard: Space jumps, LeftCtrl crouches, G drops, R reloads, B builds.")]
         public static IEnumerator Press([Arg("The key's name")] string key, [Arg("How long to hold it; 0 is a tap")] float seconds = 0)
         {
-            if (!Enum.TryParse<Key>(key, true, out var known) || !Enum.IsDefined(typeof(Key), known) || known == Key.None)
+            if (!Enum.TryParse<Key>(KeyNames.Of(key), true, out var known) || !Enum.IsDefined(typeof(Key), known) || known == Key.None)
             {
-                throw new ToolException($"There is no key {key}: letters are A to Z, digits Digit1, others Space, LeftShift, LeftCtrl, Tab, Escape");
+                throw new ToolException($"There is no key {key}: letters are A to Z, digits 0 to 9, others Space, LeftShift, LeftCtrl, Tab, Escape");
             }
             CheckSeconds(seconds);
             _ = Controls.Body;
@@ -62,12 +63,16 @@ namespace Live.Tools
             yield return new Answer(new { pressed = known.ToString(), seconds, at = StateTools.Round(Here.Feet) });
         }
 
-        [LiveTool("hold_item", "Takes a carried item into the hand, by turning the mouse wheel to its slot.")]
+        [LiveTool("hold_item", "Takes a carried item into the hand, by turning the mouse wheel to its slot, or with the key of the slot for a tool.")]
         public static IEnumerator HoldItem([Arg("The item's name, or part of it")] string name)
         {
             _ = Controls.Body;
             var me = Here.Me;
-            var slot = Array.FindIndex(me.ItemSlots, i => i != null && i.itemProperties.itemName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0);
+            var slot = Array.FindIndex(me.ItemSlots, Named);
+            if (slot < 0 && Named(me.ItemOnlySlot))
+            {
+                slot = Moves.ToolSlot;
+            }
             if (slot < 0)
             {
                 throw new ToolException($"The player carries no {name}");
@@ -75,7 +80,14 @@ namespace Live.Tools
             var end = new Outcome();
             for (var step = 0; me.currentItemSlot != slot && step < me.ItemSlots.Length * 2; step++)
             {
-                Controls.Scroll();
+                if (slot == Moves.ToolSlot)
+                {
+                    Moves.PressToolSlot();
+                }
+                else
+                {
+                    Controls.Scroll();
+                }
                 yield return new WaitForSeconds(0.4f);
             }
             if (me.currentItemSlot == slot)
@@ -84,9 +96,14 @@ namespace Live.Tools
             }
             else
             {
-                end.Failed($"slot {me.currentItemSlot + 1} is in the hand, not {slot + 1}: two hands are full, or the player is busy");
+                end.Failed("it didn't come into the hand: both hands are full, or the player is busy");
             }
             yield return Told(end, me.currentlyHeldObjectServer != null ? me.currentlyHeldObjectServer.itemProperties.itemName : "nothing");
+
+            bool Named(GrabbableObject? item)
+            {
+                return item != null && item.itemProperties.itemName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0;
+            }
         }
 
         [LiveTool("use_item", "Uses the item in the hand with the left mouse button: a flashlight, a shovel, a spray can.")]

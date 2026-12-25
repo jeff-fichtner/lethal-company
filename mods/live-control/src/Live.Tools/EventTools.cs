@@ -100,7 +100,8 @@ namespace Live.Tools
                     .Where(p => p != me && p.isPlayerControlled && !p.isPlayerDead)
                     .Select(p => p.playerUsername)
                     .ToList(),
-                ShipScrap = Here.Stored.Sum(i => i.scrapValue),
+                // What lies on the deck outside the room is gone when the ship leaves.
+                ShipScrap = Here.Stored.Where(i => i.isInShipRoom).Sum(i => i.scrapValue),
                 Credits = terminal != null ? terminal.groupCredits : 0,
                 Quota = clock.profitQuota,
                 Sold = clock.quotaFulfilled,

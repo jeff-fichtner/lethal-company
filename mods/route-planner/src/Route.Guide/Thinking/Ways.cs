@@ -39,11 +39,23 @@ namespace Route.Guide.Thinking
         private readonly IGround _ground;
         private readonly Level _level;
         private readonly Dictionary<(Vector3, Vector3), float> _known = new Dictionary<(Vector3, Vector3), float>();
+        private readonly Dictionary<(Vector3, Vector3), IReadOnlyList<Walk>?> _kept = new Dictionary<(Vector3, Vector3), IReadOnlyList<Walk>?>();
 
         public Ways(IGround ground, Level level)
         {
             _ground = ground;
             _level = level;
+        }
+
+        /// <summary>The walks between two places that stay put; remembered, as looking for ways around dangers is slow.</summary>
+        public IReadOnlyList<Walk>? Kept(Vector3 from, Vector3 to)
+        {
+            if (!_kept.TryGetValue((from, to), out var walks))
+            {
+                walks = Find(from, to);
+                _kept[(from, to)] = walks;
+            }
+            return walks;
         }
 
         /// <summary>What the way costs, or infinity where none leads; remembered.</summary>

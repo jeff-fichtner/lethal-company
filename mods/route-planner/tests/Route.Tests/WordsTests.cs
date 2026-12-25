@@ -41,6 +41,17 @@ public class WordsTests
         Assert.EndsWith("Aboard 1:06 after 18:30: hurry", words.Why);
     }
 
+    [Theory]
+    [InlineData(400, "Then: set out again")]
+    [InlineData(100, "Then: stay aboard")]
+    public void OnTheWayToTheShipWithALoad_TheySayWhetherAnotherTripFits(float seconds, string next)
+    {
+        var words = Say(new Scene { Me = new Vector3(0, 0, 60), Carrying = true, Things = [Flask(OpenFloor.In(10))], Hands = 4, FreeHands = 3, SecondsLeft = seconds }, 0);
+
+        Assert.Equal("Go back to the ship, 60 m", words.Now);
+        Assert.Equal(next, words.Next);
+    }
+
     [Fact]
     public void AboardWithTooLittleTimeLeft_TheySayToStay()
     {

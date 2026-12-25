@@ -133,7 +133,8 @@ namespace Route.Guide.Thinking
 
             public void Go(Stop to, Vector3 place, Thing? thing = null, DoorPair? door = null)
             {
-                var walks = Failed ? null : _ways.Find(At, place);
+                // Only the first walk starts at the player, who moves.
+                var walks = Failed ? null : Legs.Count == 0 ? _ways.Find(At, place) : _ways.Kept(At, place);
                 if (walks == null)
                 {
                     Failed = true;

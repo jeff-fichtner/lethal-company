@@ -4,6 +4,13 @@ namespace Live.Tools.Thinking
     /// <summary>When the game's own save writes the run, and why it doesn't at other times.</summary>
     public static class Saving
     {
+        /// <summary>Whether a line of the game's log tells that a save broke off, or that an item's detail was not written.</summary>
+        public static bool IsFailure(string line)
+        {
+            return line.StartsWith("Error while trying to save", System.StringComparison.Ordinal)
+                || line.StartsWith("An error occured while getting item data to save", System.StringComparison.Ordinal);
+        }
+
         /// <summary>Why saving now would write nothing of the run, or null when it writes it.</summary>
         public static string? Refusal(bool hosts, bool challenge, bool inOrbit, bool loadingMoon)
         {

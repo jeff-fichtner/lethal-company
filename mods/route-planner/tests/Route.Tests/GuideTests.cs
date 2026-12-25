@@ -70,6 +70,7 @@ public class GuideTests
 
         follower.FollowTheDay();
 
+        TestContext.Current.TestOutputHelper?.WriteLine($"{name}: planned {follower.FirstPlan}, brought {follower.Brought} of {maze.Things.Sum(t => t.Piece.Value)}; {follower.Guide.Plans} plans, {follower.Events} events");
         Assert.True(follower.Aboard);
         Assert.Empty(follower.Hands);
         Assert.True(follower.FirstPlan > 0);
@@ -120,6 +121,32 @@ public class GuideTests
         var course = guide.Update(Inside(OpenFloor.In(0), things[1..]), level)!;
 
         Assert.Equal([2], course.Errand.Things.Select(t => t.Id));
+    }
+
+    [Fact]
+    public void APieceThatLandedElsewhere_IsGoneToWhereItLies()
+    {
+        var level = At([Main]);
+        var guide = new Guide.Thinking.Guide(new OpenFloor(), Pace);
+        guide.Update(Inside(OpenFloor.In(0), [Scrap(1, 20, OpenFloor.In(30))]), level);
+
+        var course = guide.Update(Inside(OpenFloor.In(0), [Scrap(1, 20, OpenFloor.In(30, 9))]), level)!;
+
+        Assert.Equal(OpenFloor.In(30, 9), course.Legs[0].Walk.Corners[^1]);
+    }
+
+    [Fact]
+    public void WhileThePlayerWalks_OnlyTheFirstWalkIsLookedForAgain()
+    {
+        var maze = RecordedMaze.Load("offense-17775179");
+        var follower = new Follower(maze, maze.Level, maze.Things, Pace, 450);
+        var course = follower.Guide.Update(follower.Scene(), maze.Level)!;
+
+        var later = follower.Guide.Update(follower.Scene(), maze.Level)!;
+
+        Assert.True(course.Legs.Count > 3);
+        Assert.NotSame(course.Legs[0].Walk, later.Legs[0].Walk);
+        Assert.Equal(course.Legs.Skip(1).Select(l => l.Walk), later.Legs.Skip(1).Select(l => l.Walk));
     }
 
     [Fact]

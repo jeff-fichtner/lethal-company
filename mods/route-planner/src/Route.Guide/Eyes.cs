@@ -16,13 +16,19 @@ namespace Route.Guide
         private const float Underground = -80f;
         private const float LooksEvery = 1f;
 
+        // The game opens the walkable map behind a door a moment after the lock is off.
+        private const float SettlesIn = 0.5f;
+
         private readonly int _slots;
         private readonly bool _withApparatus;
+        private readonly Kit _kit = new Kit();
         private GrabbableObject[] _items = new GrabbableObject[0];
         private DoorLock[] _doors = new DoorLock[0];
         private Landmine[] _mines = new Landmine[0];
         private float _looked = float.NegativeInfinity;
         private (int day, int locked, int mines) _levelFor;
+        private (int day, int locked, int mines) _seen;
+        private float _seenAt;
         private Level? _level;
 
         public Eyes(int slots, bool withApparatus)
@@ -56,6 +62,13 @@ namespace Route.Guide
         {
             _level = null;
             _looked = float.NegativeInfinity;
+            _kit.Forget();
+        }
+
+        /// <summary>Once a frame, shown or not, to see what the player takes along from the ship.</summary>
+        public void Watch()
+        {
+            _kit.Look(Me!.isInHangarShipRoom, Me.ItemSlots.Where(i => i != null).Select(i => i.GetInstanceID()).ToList());
         }
 
         /// <summary>The facility, the same object as before until a door is unlocked, a mine is gone or the day is another.</summary>
@@ -69,7 +82,13 @@ namespace Route.Guide
                 _mines = Object.FindObjectsByType<Landmine>(FindObjectsSortMode.None);
             }
             var now = (StartOfRound.Instance.randomMapSeed, _doors.Count(d => d != null && d.isLocked), Mines().Count());
-            if (_level == null || now != _levelFor)
+            if (now != _seen)
+            {
+                _seen = now;
+                _seenAt = Time.realtimeSinceStartup;
+            }
+            var settled = Time.realtimeSinceStartup >= _seenAt + SettlesIn;
+            if (_level == null || (now != _levelFor && settled))
             {
                 _levelFor = now;
                 _level = Read();
@@ -87,11 +106,12 @@ namespace Route.Guide
             {
                 Me = Of(me.transform.position),
                 Inside = me.isInsideFactory,
-                Aboard = me.isInHangarShipRoom || me.isInElevator,
+                // Not the deck outside the room: what lies there is gone when the ship leaves.
+                Aboard = me.isInHangarShipRoom,
                 Things = _items.Where(Lies).Select(Seen).ToList(),
-                Hands = slots.Count(i => i == null || IsScrap(i)),
+                Hands = slots.Count(i => i == null || IsLoad(i)),
                 FreeHands = slots.Count(i => i == null),
-                Carrying = slots.Any(i => i != null && IsScrap(i)),
+                Carrying = slots.Any(i => i != null && IsLoad(i)),
                 HoldsBothHands = me.twoHanded,
                 Weight = Mathf.Max(0, me.carryWeight - 1),
                 SecondsLeft = DayClock.SecondsUntil(backBy, clock.normalizedTimeOfDay, clock.numberOfHours, clock.totalTime, weather),
@@ -102,7 +122,7 @@ namespace Route.Guide
         public int ToQuota()
         {
             var aboard = _items
-                .Where(i => i != null && IsScrap(i) && (i.isInShipRoom || i.isInElevator))
+                .Where(i => i != null && IsScrap(i) && i.isInShipRoom)
                 .Sum(i => i.scrapValue);
             return TimeOfDay.Instance.profitQuota - TimeOfDay.Instance.quotaFulfilled - aboard;
         }
@@ -168,7 +188,6 @@ namespace Route.Guide
                 && !item.deactivated
                 && item.grabbable
                 && !item.isInShipRoom
-                && !item.isInElevator
                 && item.transform.position.y < Underground
                 && (_withApparatus || !(item is LungProp lung && lung.isLungDocked));
         }
@@ -177,6 +196,12 @@ namespace Route.Guide
         private static bool IsScrap(GrabbableObject item)
         {
             return item.itemProperties.isScrap && !(item is KeyItem);
+        }
+
+        /// <summary>Scrap on its way to the ship.</summary>
+        private bool IsLoad(GrabbableObject item)
+        {
+            return IsScrap(item) && !_kit.Has(item.GetInstanceID());
         }
 
         private static Thing Seen(GrabbableObject item)

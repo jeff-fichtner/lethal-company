@@ -21,6 +21,10 @@ what the quota still lacks, and the time to spare. `K` hides and shows both.
   elevator where no stairs lead. It takes no account of monsters.
 - Tools in the first four slots leave fewer hands for scrap. The slots that reserved-slot mods add are
   not counted: they come after the game's own and hold tools.
+- Scrap the player takes along from the ship, a shotgun or a stop sign to hit with, counts as a tool until it
+  leaves the hands.
+- A two-handed piece is the last of its load, as the game lets nobody take anything more with it in hand.
+- Aboard is the ship's room. Scrap on the deck outside it is gone when the ship leaves, so it counts for nothing.
 - With scrap in hand outside, it leads to the ship. The Apparatus is left out unless a setting says so.
 - The walkable map is there on every player's machine from the moment the ship lands: each game builds
   its own when the facility is made (`RoundManager.FinishGeneratingLevel`).
@@ -50,7 +54,7 @@ turrets, so fetching a piece past a turret can kill the bot.
 | `Route.Planner/BotPatches.cs` | Hand the plan to the bot: its next piece, when to go home, which entrance. |
 | `Route.Guide/Thinking/` | The player's way, the shape of the line and the panel's words. Not touching the game either. |
 | `Route.Guide/Eyes.cs`, `Ground.cs` | Read the player, the scrap, the facility and its walkable map. |
-| `Route.Guide/FloorLines.cs`, `GuidePlugin.cs` | Draw the line and the panel. |
+| `Route.Guide/GuideScreen.cs`, `FloorLines.cs` | Follow the player, and draw the line and the panel. |
 
 ## Use
 The bots' settings are in `BepInEx/config/route.planner.cfg`, with a switch that leaves the bots to

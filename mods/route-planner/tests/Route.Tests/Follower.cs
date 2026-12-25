@@ -104,6 +104,10 @@ internal sealed class Follower
         switch (leg.To)
         {
             case Stop.Scrap:
+                if (_hands.Count == 4 || _hands.Any(t => t.Piece.BothHands))
+                {
+                    throw new InvalidOperationException($"No hand is free for the {leg.Thing!.Piece.Name}");
+                }
                 At = leg.Thing!.At;
                 _lying.Remove(leg.Thing);
                 _hands.Add(leg.Thing);

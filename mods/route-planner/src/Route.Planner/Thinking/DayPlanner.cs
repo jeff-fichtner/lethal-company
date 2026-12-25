@@ -176,7 +176,7 @@ namespace Route.Planner.Thinking
                 var index = _choices[choice];
                 var piece = _map.Pieces[index];
                 var bit = 1UL << choice;
-                if ((step.Taken & bit) != 0 || step.Free == 0 || (step.BothHands && piece.BothHands))
+                if ((step.Taken & bit) != 0 || step.Free == 0 || (step.BothHands && (piece.BothHands || !_pace.SwapsBothHanded)))
                 {
                     return null;
                 }

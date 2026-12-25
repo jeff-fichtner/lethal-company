@@ -82,8 +82,21 @@ namespace Live.Tools
             }
             var file = new ES3Settings(manager.currentSaveFileName).FullPath;
             var began = DateTime.UtcNow;
-            manager.SaveGame();
-            // The game writes its errors while saving to its log and goes on, so the file is asked.
+            // Where the game fails halfway it only says so in its log, with the first half written.
+            string? error = null;
+            Application.logMessageReceived += Hear;
+            try
+            {
+                manager.SaveGame();
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+            }
+            if (error != null)
+            {
+                throw new ToolException($"The game reported an error while saving: {error}");
+            }
             var written = File.Exists(file) && File.GetLastWriteTimeUtc(file) >= began.AddSeconds(-2);
             var credits = Object.FindObjectOfType<Terminal>().groupCredits;
             var saved = written ? ES3.Load("GroupCredits", manager.currentSaveFileName, -1) : -1;
@@ -92,6 +105,14 @@ namespace Live.Tools
                 throw new ToolException($"The save failed: {(written ? $"it holds {saved} credits, the game {credits}" : "the file wasn't written")}. The game's log says why.");
             }
             return new { file = manager.currentSaveFileName, credits, quota = Here.Clock.profitQuota, daysLeft = Here.Clock.daysUntilDeadline, moon = round.currentLevel.PlanetName };
+
+            void Hear(string text, string stack, LogType kind)
+            {
+                if (Saving.IsFailure(text))
+                {
+                    error ??= text;
+                }
+            }
         }
     }
 }

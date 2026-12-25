@@ -15,6 +15,9 @@ namespace Route.Guide.Thinking
         /// <summary>This much further from the next stop than before, the player is going somewhere else.</summary>
         public const float Strayed = 15f;
 
+        // A piece this far from where it was has been moved, or has landed after a fall.
+        private const float Moved = 1f;
+
         private readonly IGround _ground;
         private readonly Pace _pace;
         private Level? _level;
@@ -22,7 +25,7 @@ namespace Route.Guide.Thinking
         private Errand? _errand;
         private Course? _course;
         private (bool inside, bool aboard, int hands, int free, bool carrying, bool both) _for;
-        private HashSet<int> _things = new HashSet<int>();
+        private Dictionary<int, Vector3> _things = new Dictionary<int, Vector3>();
         private float _nearest;
         private Stop _nearestTo;
 
@@ -71,7 +74,7 @@ namespace Route.Guide.Thinking
             var ways = On(level);
             var now = (scene.Inside, scene.Aboard, scene.Hands, scene.FreeHands, scene.Carrying, scene.HoldsBothHands);
             var sameSide = _for.inside == scene.Inside;
-            var happened = _errand == null || now != _for || !_things.SetEquals(scene.Things.Select(t => t.Id));
+            var happened = _errand == null || now != _for || HaveChanged(scene.Things);
             var course = happened ? null : Course.Of(_errand!, scene, level, ways, _pace);
             if (!happened && course == null)
             {
@@ -88,12 +91,18 @@ namespace Route.Guide.Thinking
                 }
                 _errand = errand;
                 _for = now;
-                _things = new HashSet<int>(scene.Things.Select(t => t.Id));
+                _things = scene.Things.ToDictionary(t => t.Id, t => t.At);
                 Plans++;
                 Reach(course);
             }
             _course = course;
             return course;
+        }
+
+        private bool HaveChanged(IReadOnlyList<Thing> things)
+        {
+            return things.Count != _things.Count
+                || things.Any(t => !_things.TryGetValue(t.Id, out var before) || Vector3.Distance(before, t.At) > Moved);
         }
 
         private static bool IsLate(Course course, Scene scene)
@@ -161,11 +170,12 @@ namespace Route.Guide.Thinking
         {
             var things = scene.Things;
             var doors = level.Doors;
-            if (doors.Count == 0 || (!scene.Inside && !scene.Aboard && scene.Carrying))
+            if (doors.Count == 0)
             {
-                // What is carried goes aboard first.
                 return new Errand(null, new Thing[0], 0);
             }
+            // What is carried outside goes aboard first; the day is planned from there.
+            var bringsLoad = !scene.Inside && !scene.Aboard && scene.Carrying;
             var between = new float[things.Count, things.Count];
             var doorToPiece = new float[doors.Count, things.Count];
             var pieceToDoor = new float[things.Count, doors.Count];
@@ -186,16 +196,19 @@ namespace Route.Guide.Thinking
                 .Select(d => Math.Max(ways.Known(level.Ship, d.Outside), ways.Known(d.Outside, level.Ship)))
                 .ToArray();
             var map = new DayMap(things.Select(t => t.Piece).ToList(), between, doorToPiece, pieceToDoor, shipToDoor);
+            var secondsToShip = bringsLoad
+                ? (ways.Cost(scene.Me, level.Ship) * (1 + scene.Weight) / _pace.MetresPerSecond) + _pace.SecondsAtShip
+                : 0;
             var standing = new Standing
             {
                 Inside = scene.Inside,
                 ToPiece = scene.Inside ? things.Select(t => ways.Cost(scene.Me, t.At)).ToArray() : new float[0],
-                ToDoor = doors.Select(d => ways.Cost(scene.Me, scene.Inside ? d.Inside : d.Outside)).ToArray(),
+                ToDoor = bringsLoad ? shipToDoor : doors.Select(d => ways.Cost(scene.Me, scene.Inside ? d.Inside : d.Outside)).ToArray(),
                 FreeHands = scene.FreeHands,
                 Carrying = scene.Carrying,
                 HoldsBothHands = scene.HoldsBothHands,
                 Weight = scene.Weight,
-                SecondsLeft = scene.SecondsLeft,
+                SecondsLeft = scene.SecondsLeft - secondsToShip,
             };
             var pace = new Pace
             {
@@ -207,7 +220,7 @@ namespace Route.Guide.Thinking
             };
             var day = DayPlanner.Plan(map, standing, pace);
             var trip = day.Trips.FirstOrDefault();
-            if (trip == null)
+            if (trip == null || bringsLoad)
             {
                 return new Errand(null, new Thing[0], day.Value);
             }
