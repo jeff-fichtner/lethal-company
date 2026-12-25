@@ -6,6 +6,7 @@ using System.Reflection;
 using Live.Protocol;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using Object = UnityEngine.Object;
 
 namespace Live.Tools
@@ -299,6 +300,16 @@ namespace Live.Tools
             end.Failed("it couldn't be picked up");
         }
 
+        /// <summary>The number the game gives its slot for a tool, which the mouse wheel doesn't reach.</summary>
+        public const int ToolSlot = 50;
+
+        public static void PressToolSlot()
+        {
+            var key = InputSystem.actions.FindAction("UseUtilitySlot", true).controls.OfType<KeyControl>().FirstOrDefault()
+                ?? throw new ToolException("The game has no key for the tool's slot");
+            Controls.Press(key.keyCode);
+        }
+
         /// <summary>Puts down everything carried, one by one.</summary>
         public static IEnumerator DropAll(Outcome end)
         {
@@ -308,7 +319,14 @@ namespace Live.Tools
                 var me = Here.Me;
                 if (me.currentlyHeldObjectServer == null)
                 {
-                    Controls.Scroll();
+                    if (me.ItemSlots.All(i => i == null))
+                    {
+                        PressToolSlot();
+                    }
+                    else
+                    {
+                        Controls.Scroll();
+                    }
                     yield return new WaitForSeconds(0.4f);
                     continue;
                 }

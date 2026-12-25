@@ -29,7 +29,8 @@ namespace Live.Tools
         /// <summary>On the ground of a moon, with the ship standing there.</summary>
         public static bool Landed => Round.shipHasLanded && !Round.shipIsLeaving && !Round.inShipPhase;
 
-        public static List<GrabbableObject> Carried => Me.ItemSlots.Where(i => i != null).ToList();
+        /// <summary>In the slots of the mouse wheel, and in the one the game keeps for a tool.</summary>
+        public static List<GrabbableObject> Carried => Me.ItemSlots.Append(Me.ItemOnlySlot).Where(i => i != null).ToList();
 
         public static int FreeSlots => Me.ItemSlots.Count(i => i == null);
 

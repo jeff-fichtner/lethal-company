@@ -35,7 +35,8 @@ order, and when to head back.
 4. **Tuning:** replay the same maze from its seed, change the planner, and compare the haul with
    Lethal Bots' own choice, which is the nearest scrap it can see. Then the same on other seeds.
    First comparison done 2026-12-16, below.
-5. **Route for Jeff:** the planner's route drawn on the floor to follow.
+5. **Route for Jeff (built 2026-12-25, not yet tried in the game):** the planner's route drawn on the floor to
+   follow, with a panel that says what to do next. How it works: [route-planner](../mods/route-planner/README.md).
 
 ## Inputs → Outputs
 The maze layout, exits, scrap positions and values, the time of day → a route drawn in the
@@ -46,8 +47,8 @@ world.
 - Loaded by BepInEx through r2modman.
 - Must work alongside the reserved-slot mods in the `Default` profile, which change how much
   Jeff can carry.
-- Not yet checked against the game's code: that the paths are readable as soon as the ship
-  lands.
+- The paths are readable as soon as the ship lands, in every player's game and not only the host's: each
+  builds its own walkable map when the facility is made (read in the game's code).
 - Known trouble in Lethal Bots: at the Company a bot can't find its way back to the ship, and a
   beehive beside the path can hold a bot in the ship's doorway for hours.
 - LeadMeOut and Lethal Bots ask for everyone in the lobby to have them installed.

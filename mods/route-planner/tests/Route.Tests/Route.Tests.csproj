@@ -7,6 +7,10 @@
   <ItemGroup>
     <!-- The part of the planner that decides without touching the game. -->
     <Compile Include="..\..\src\Route.Planner\Thinking\*.cs" LinkBase="Thinking" />
+    <!-- The player's guide, as far as it doesn't touch the game either. -->
+    <Compile Include="..\..\src\Route.Guide\Thinking\*.cs" LinkBase="Guide" />
+    <Compile Include="..\..\..\live-control\src\Live.Tools\Thinking\Way.cs" LinkBase="Guide" />
+    <Content Include="Mazes\*.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>
 
