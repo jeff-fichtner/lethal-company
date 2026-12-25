@@ -1,7 +1,11 @@
+using System;
 using System.Collections;
+using System.IO;
 using Live.Protocol;
+using Live.Tools.Thinking;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 
 namespace Live.Tools
 {
@@ -64,6 +68,30 @@ namespace Live.Tools
             // Nobody else is in the bot's game, and its voice chat would record this machine's microphone.
             StartOfRound.Instance.voiceChatModule.enabled = false;
             yield return new Answer(StateTools.Now());
+        }
+
+        [LiveTool("save_game", "Saves the run now, as the game itself does it, into the file it was started from. In orbit only, as the game saves nowhere else.")]
+        public static object SaveGame()
+        {
+            var round = Here.Round;
+            var manager = GameNetworkManager.Instance;
+            var refusal = Saving.Refusal(manager.isHostingGame, round.isChallengeFile, round.inShipPhase, round.beganLoadingNewLevel || RoundManager.Instance.dungeonIsGenerating);
+            if (refusal != null)
+            {
+                throw new ToolException(refusal);
+            }
+            var file = new ES3Settings(manager.currentSaveFileName).FullPath;
+            var began = DateTime.UtcNow;
+            manager.SaveGame();
+            // The game writes its errors while saving to its log and goes on, so the file is asked.
+            var written = File.Exists(file) && File.GetLastWriteTimeUtc(file) >= began.AddSeconds(-2);
+            var credits = Object.FindObjectOfType<Terminal>().groupCredits;
+            var saved = written ? ES3.Load("GroupCredits", manager.currentSaveFileName, -1) : -1;
+            if (!written || saved != credits)
+            {
+                throw new ToolException($"The save failed: {(written ? $"it holds {saved} credits, the game {credits}" : "the file wasn't written")}. The game's log says why.");
+            }
+            return new { file = manager.currentSaveFileName, credits, quota = Here.Clock.profitQuota, daysLeft = Here.Clock.daysUntilDeadline, moon = round.currentLevel.PlanetName };
         }
     }
 }
