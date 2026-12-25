@@ -41,7 +41,7 @@ namespace Live.Host
                 // The server still starts, so that reload_tools can load a repaired build.
                 Logger.LogError($"The tools didn't load: {e}");
             }
-            var endpoint = new McpEndpoint("lethal-company-live", Info.Metadata.Version.ToString(), Instructions, _tools.List, Call);
+            var endpoint = new McpEndpoint("lethal-ai", Info.Metadata.Version.ToString(), Instructions, _tools.List, Call);
             _server = new HttpServer(_settings.Port, _settings.Token, endpoint, Health, Logger);
             _server.Start();
             Logger.LogInfo($"Listening on http://127.0.0.1:{_settings.Port}/mcp");

@@ -17,7 +17,7 @@ public static class ToolSet
         _shelf = new SaveShelf(settings);
         var catalog = ToolCatalog.From([typeof(ToolSet)]);
         return new McpEndpoint(
-            "save-tools",
+            "lethal-saves",
             "1.0",
             "Reads Lethal Company's save files and writes changed copies. The saves themselves are never written. An edited copy only counts once the player puts it in the game's save folder, with the game closed.",
             catalog.List,
