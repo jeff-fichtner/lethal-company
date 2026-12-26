@@ -24,6 +24,16 @@ namespace Live.Host
 
         private void Awake()
         {
+            try
+            {
+                NothingOut.Close();
+            }
+            catch (Exception e)
+            {
+                Logger.LogFatal($"The game is closed, as it could send something out: {e}");
+                System.Diagnostics.Process.GetCurrentProcess().Kill();
+                return;
+            }
             var folder = Path.GetDirectoryName(Info.Location)!;
             _settings = LiveSettings.Load(folder);
             SavesFolder.Use(_settings.SavesFolder);
@@ -70,6 +80,8 @@ namespace Live.Host
                 ["game"] = "Lethal Company",
                 ["tools"] = _tools!.Count,
                 ["loaded"] = _tools.Loaded,
+                ["nothingOut"] = true,
+                ["refused"] = NothingOut.Refused,
             }.ToString(Newtonsoft.Json.Formatting.None);
         }
     }

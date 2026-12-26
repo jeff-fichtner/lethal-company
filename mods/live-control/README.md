@@ -18,6 +18,18 @@ player's stay as they are.
 `events` with `wait` keeps the call open for up to five minutes and answers the moment something happens. It
 looks four times a second, keeps the last 500, and says when some were missed.
 
+## Nothing goes out
+The bot's game sends nothing to Steam, Discord or anyone else: no achievements, statistics, scores, lobbies or
+activity.
+
+- It plays a copy of the installed game, without the libraries that reach Steam and Discord (`closed-game.ps1`).
+  The player's own game is only read.
+- The mod refuses every web request to another machine, and stops the game when it can't.
+- The start refuses when a library is found anyway, when the game was updated since its code was read, or when a mod
+  names a way to the web that nobody has read. `pwsh start-bot-game.ps1 -Check` looks at all this and starts nothing.
+- `watch-bot-game.ps1` runs beside the game and closes it on any connection beyond this machine, or when less than
+  3 GB of memory is free. It writes to `watch.log` in the bot's folder.
+
 ## Parts
 | Part | What it does |
 |---|---|
@@ -25,6 +37,7 @@ looks four times a second, keeps the last 500, and says when some were missed.
 | `src/Live.Tools` | The tools, replaced while the game runs |
 | `src/Live.Tools/Thinking` | What decides without touching the game, so the tests run without it |
 | `src/Live.Protocol` | MCP, and reaching objects by path |
+| `*.ps1` | Publish, start the closed copy, and watch it |
 | `play/` | Scripts that play: a day, a season, checking an edited save |
 
 ## Use

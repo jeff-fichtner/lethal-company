@@ -29,6 +29,7 @@
     <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(GameLibraries)/UnityEngine.ImageConversionModule.dll" Private="false" />
     <Reference Include="UnityEngine.PhysicsModule" HintPath="$(GameLibraries)/UnityEngine.PhysicsModule.dll" Private="false" />
     <Reference Include="UnityEngine.ScreenCaptureModule" HintPath="$(GameLibraries)/UnityEngine.ScreenCaptureModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UnityWebRequestModule" HintPath="$(GameLibraries)/UnityEngine.UnityWebRequestModule.dll" Private="false" />
     <Reference Include="UnityEngine.UI" HintPath="$(GameLibraries)/UnityEngine.UI.dll" Private="false" />
   </ItemGroup>
 
