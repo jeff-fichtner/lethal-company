@@ -7,8 +7,9 @@ $ErrorActionPreference = 'Stop'
 
 # The only ways out of the game's own code. The copy is made without them, so a call to them can't reach anybody.
 $waysOut = 'steam_api64.dll', 'steam_api.dll', 'steamclient64.dll', 'steamclient.dll', 'discord_game_sdk.dll'
-# Unity's crash reporter can upload what it writes, and outlives the game.
-$leftOut = $waysOut + 'UnityCrashHandler64.exe'
+# Unity's crash reporter can upload what it writes, and outlives the game. NVIDIA's upscaling (DLSS) wakes a part of the
+# graphics driver that asks NVIDIA's server for new settings; without its libraries the game draws without it.
+$leftOut = $waysOut + 'UnityCrashHandler64.exe', 'NVUnityPlugin.dll', 'nvngx_dlss.dll'
 
 # Unity names the folder in LocalLow and the key in the registry after the company. A name of the same length can stand
 # in its place without moving anything else in the file.

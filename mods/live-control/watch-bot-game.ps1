@@ -1,5 +1,5 @@
-# Runs beside the bot's game until it ends, and closes it when it reaches outside this machine, when memory gets short,
-# or when it can't be watched. The game ends with this script, however that ends.
+# Runs beside the bot's game until it ends, and closes it when the player starts a game, when it reaches outside this
+# machine, when memory gets short, or when it can't be watched. The game ends with this script, however that ends.
 param([Parameter(Mandatory)][int]$Id, [Parameter(Mandatory)][string]$Log, [double]$LeastFree = 3)
 $ErrorActionPreference = 'Stop'
 . $PSScriptRoot/game-watch.ps1
@@ -19,13 +19,17 @@ try
 {
     $game = Get-Process -Id $Id
     Join-Life $game
+    $steamFolders = Get-SteamFolders
     while (-not $game.HasExited)
     {
         try
         {
             $free = Get-FreeGigabytes
             $lowest = [Math]::Min($lowest, $free)
-            $why = if ($free -lt $LeastFree) { 'only {0:0.0} GB of memory is free' -f $free } else { Get-WayOut $game }
+            $players = Get-PlayersGame $steamFolders
+            $why = if ($players) { "the player has $players open" }
+                elseif ($free -lt $LeastFree) { 'only {0:0.0} GB of memory is free' -f $free }
+                else { Get-WayOut $game }
             $most = [Math]::Max($most, $game.PrivateMemorySize64 / 1GB)
             $blind = 0
         }

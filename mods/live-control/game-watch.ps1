@@ -4,6 +4,32 @@ function Get-FreeGigabytes
     return (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
 }
 
+# The folders Steam installs games in, on every drive.
+function Get-SteamFolders
+{
+    $steam = (Get-ItemProperty 'HKCU:/Software/Valve/Steam').SteamPath
+    $list = Get-Content (Join-Path $steam 'steamapps/libraryfolders.vdf') -Raw
+    $folders = @([regex]::Matches($list, '"path"\s+"([^"]+)"') | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $_.Groups[1].Value.Replace('\\', '\') 'steamapps/common')) + '\' })
+    if ($folders.Count -eq 0)
+    {
+        throw "Steam's list of folders in $steam can't be read, so nobody can tell whether the player has a game open"
+    }
+    return $folders
+}
+
+# The game the player has open, or nothing: any program with a window that runs from one of the folders.
+function Get-PlayersGame([string[]]$folders)
+{
+    foreach ($process in Get-Process | Where-Object MainWindowHandle -NE 0)
+    {
+        $path = $process.Path
+        if ($path -and ($folders | Where-Object { $path.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }))
+        {
+            return $process.ProcessName
+        }
+    }
+}
+
 # How a running game, or a program it started, reaches outside this machine; nothing when it doesn't. Throws when it
 # can't look.
 function Get-WayOut([Diagnostics.Process]$game)
@@ -18,7 +44,7 @@ function Get-WayOut([Diagnostics.Process]$game)
     {
         throw 'the libraries it has loaded can''t be read'
     }
-    $library = $modules | Where-Object ModuleName -Match '^(steam_api|steamclient|discord_game_sdk)' | Select-Object -First 1
+    $library = $modules | Where-Object ModuleName -Match '^(steam_api|steamclient|discord_game_sdk|_?nvngx)' | Select-Object -First 1
     if ($library)
     {
         return "it loaded $($library.FileName)"
@@ -30,12 +56,12 @@ function Get-WayOut([Diagnostics.Process]$game)
         Where-Object { $_.OwningProcess -in $ids -and $_.State -ne 'Bound' -and ($_.LocalAddress -notmatch $home4 -or ($_.State -ne 'Listen' -and $_.RemoteAddress -notmatch $home4)) } | Select-Object -First 1
     if ($tcp)
     {
-        return "a connection from $($tcp.LocalAddress):$($tcp.LocalPort) to $($tcp.RemoteAddress):$($tcp.RemotePort) ($($tcp.State))"
+        return "$((Get-Process -Id $tcp.OwningProcess -ErrorAction SilentlyContinue).ProcessName) has a connection from $($tcp.LocalAddress):$($tcp.LocalPort) to $($tcp.RemoteAddress):$($tcp.RemotePort) ($($tcp.State))"
     }
     $udp = Get-NetUDPEndpoint | Where-Object { $_.OwningProcess -in $ids -and $_.LocalAddress -notmatch $home4 } | Select-Object -First 1
     if ($udp)
     {
-        return "it is open to the network on UDP $($udp.LocalAddress):$($udp.LocalPort)"
+        return "$((Get-Process -Id $udp.OwningProcess -ErrorAction SilentlyContinue).ProcessName) is open to the network on UDP $($udp.LocalAddress):$($udp.LocalPort)"
     }
 }
 

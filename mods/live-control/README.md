@@ -22,15 +22,16 @@ looks four times a second, keeps the last 500, and says when some were missed.
 The bot's game sends nothing to Steam, Discord or anyone else: no achievements, statistics, scores, lobbies or
 activity.
 
-- It plays a copy of the installed game, without the libraries that reach Steam and Discord and without Unity's crash
-  reporter (`closed-game.ps1`). The player's own game is only read.
+- It plays a copy of the installed game, without the libraries that reach Steam and Discord, without Unity's crash
+  reporter, and without NVIDIA's DLSS, which asks NVIDIA for new settings (`closed-game.ps1`). The player's own game is only read.
 - In the copy the game's maker has another name, so Unity keeps the bot's window settings, log and folder apart from the
   player's. The same name goes into the bot's copy of any mod that spells out the player's folder.
 - The mod refuses every web request to another machine. It closes the game when it can't, or when the game isn't the copy.
 - The start refuses when a library is found anyway, when a file of the game isn't the one that was read
   (`read-game.txt`), when a mod names a way to the web and that very file hasn't been read, or when live control isn't
   the present build. `pwsh start-bot-game.ps1 -Check` looks at all this and starts nothing.
-- `watch-bot-game.ps1` runs beside the game. It closes the game on any connection beyond this machine, when less than
+- The start also refuses while the player has a game open: any program with a window that runs from a Steam folder.
+- `watch-bot-game.ps1` runs beside the game. It closes the game when the player starts one, on any connection beyond this machine, when less than
   3 GB of memory is free, and when it can't look; the game also ends when the watch does. It looks every few seconds, so
   it is the second line: what keeps the game in is the copy and the mod. It writes to `watch.log` in the bot's folder.
 

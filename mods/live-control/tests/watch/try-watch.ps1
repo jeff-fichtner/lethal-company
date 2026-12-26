@@ -18,27 +18,32 @@ Start-Sleep 20
 $closed = 'closed the game: '
 $cases = @(
     @{ name = 'quiet'; closes = $false; says = 'the game is closed' }
-    @{ name = 'listen'; closes = $true; says = $closed + 'a connection from .*Listen' }
-    @{ name = 'connect'; closes = $true; says = $closed + 'a connection from .*Established' }
-    @{ name = 'udp'; closes = $true; says = $closed + 'it is open to the network on UDP' }
-    @{ name = 'child'; closes = $true; says = $closed + 'it is open to the network on UDP' }
+    @{ name = 'listen'; closes = $true; says = $closed + 'node has a connection from .*Listen' }
+    @{ name = 'connect'; closes = $true; says = $closed + 'node has a connection from .*Established' }
+    @{ name = 'udp'; closes = $true; says = $closed + 'node is open to the network on UDP' }
+    @{ name = 'child'; closes = $true; says = $closed + 'node is open to the network on UDP' }
     @{ name = 'library'; closes = $true; says = $closed + 'it loaded .*steam_api64' }
     @{ name = 'memory'; closes = $true; says = $closed + 'only .* GB of memory is free' }
+    @{ name = 'player'; closes = $true; says = $closed + 'the player has Trial open' }
     @{ name = 'blind'; closes = $true; says = $closed + 'it can''t be watched: no answer' }
     @{ name = 'watch killed'; closes = $true; says = 'watching process' }
 )
-# A watch that can never look: the real one, beside a look that fails.
-$blind = Join-Path $folder 'blind'
-New-Item -ItemType Directory $blind | Out-Null
-Copy-Item $watchScript $blind
-(Get-Content (Join-Path $PSScriptRoot '../../game-watch.ps1') -Raw) + "`nfunction Get-WayOut { throw 'no answer' }" | Set-Content (Join-Path $blind 'game-watch.ps1')
+# The real watch beside one changed look: a player's game is open, or a look that always fails.
+$changed = @{ player = "function Get-PlayersGame { 'Trial' }"; blind = "function Get-WayOut { throw 'no answer' }" }
+$looks = Get-Content (Join-Path $PSScriptRoot '../../game-watch.ps1') -Raw
+foreach ($name in $changed.Keys)
+{
+    New-Item -ItemType Directory (Join-Path $folder $name) | Out-Null
+    Copy-Item $watchScript (Join-Path $folder $name)
+    "$looks`n$($changed[$name])" | Set-Content (Join-Path $folder "$name/game-watch.ps1")
+}
 
 try
 {
     foreach ($case in $cases)
     {
         $case.log = Join-Path $folder "$($case.name).log"
-        $does = if ($case.name -in 'memory', 'blind', 'watch killed') { 'quiet' } else { $case.name }
+        $does = if ($case.name -in 'memory', 'player', 'blind', 'watch killed') { 'quiet' } else { $case.name }
         $case.game = if ($does -eq 'library')
         {
             Start-Process pwsh -ArgumentList '-NoProfile', '-File', "`"$(Join-Path $folder 'load.ps1')`"" -WindowStyle Hidden -PassThru
@@ -47,7 +52,7 @@ try
         {
             Start-Process $node -ArgumentList "`"$(Join-Path $PSScriptRoot 'stand-in.mjs')`"", $does -WindowStyle Hidden -PassThru
         }
-        $script = if ($case.name -eq 'blind') { Join-Path $blind 'watch-bot-game.ps1' } else { $watchScript }
+        $script = if ($changed.ContainsKey($case.name)) { Join-Path $folder "$($case.name)/watch-bot-game.ps1" } else { $watchScript }
         # The trial is about ways out, on a machine as full as it happens to be.
         $least = if ($case.name -eq 'memory') { 100000 } else { 0 }
         $case.watch = Start-Process pwsh -ArgumentList '-NoProfile', '-File', "`"$script`"", '-Id', $case.game.Id, '-Log', "`"$($case.log)`"", '-LeastFree', $least -WindowStyle Hidden -PassThru

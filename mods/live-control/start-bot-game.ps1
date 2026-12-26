@@ -1,6 +1,6 @@
 # Starts the bot's game: a copy of the installed game that can send nothing out, with the bot's own mods and saves, in a
-# window that doesn't take the keyboard. Refuses when that isn't proven, or when less than 4 GB of memory would stay
-# free. Waits until its live control answers. With -Show, the window comes to the front for a person to play; with
+# window that doesn't take the keyboard. Refuses when that isn't proven, when the player has a game open, or when less
+# than 4 GB of memory would stay free. Waits until its live control answers. With -Show, the window comes to the front for a person to play; with
 # -Check, everything is looked at and nothing started.
 param([switch]$Show, [switch]$Check)
 $ErrorActionPreference = 'Stop'
@@ -17,6 +17,11 @@ $port = Get-Setting 'LC_LIVE_PORT'
 if (Get-Process 'Lethal Company' -ErrorAction SilentlyContinue)
 {
     throw 'Lethal Company is already running; close it first'
+}
+$players = Get-PlayersGame (Get-SteamFolders)
+if ($players)
+{
+    throw "The player has $players open; the bot's game waits until it is closed"
 }
 $preloader = Join-Path $bot 'BepInEx/core/BepInEx.Preloader.dll'
 if (-not (Test-Path $preloader))
