@@ -48,18 +48,18 @@ namespace Route.Guide
 
         private void Update()
         {
+            _eyes!.Watch();
             if (!Eyes.OnTheJob)
             {
                 if (Course != null || _told != "")
                 {
                     Hide();
-                    _eyes!.Forget();
+                    _eyes.Forget();
                     _guide!.Forget();
                     _told = "";
                 }
                 return;
             }
-            _eyes!.Watch();
             Switch();
             if (!_shown!.Value || Time.realtimeSinceStartup < _next)
             {

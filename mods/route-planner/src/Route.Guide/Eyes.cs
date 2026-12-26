@@ -62,13 +62,21 @@ namespace Route.Guide
         {
             _level = null;
             _looked = float.NegativeInfinity;
-            _kit.Forget();
         }
 
-        /// <summary>Once a frame, shown or not, to see what the player takes along from the ship.</summary>
+        /// <summary>
+        /// Once a frame, shown or not, to see what the player takes along from the ship. The doors open some twenty
+        /// seconds before the game counts the ship as landed, so this starts with the landing.
+        /// </summary>
         public void Watch()
         {
-            _kit.Look(Me!.isInHangarShipRoom, Me.ItemSlots.Where(i => i != null).Select(i => i.GetInstanceID()).ToList());
+            var round = StartOfRound.Instance;
+            if (Me == null || !Me.isPlayerControlled || Me.isPlayerDead || round == null || round.inShipPhase || round.shipIsLeaving)
+            {
+                _kit.Forget();
+                return;
+            }
+            _kit.Look(Me.isInHangarShipRoom, Me.ItemSlots.Where(i => i != null).Select(i => i.GetInstanceID()).ToList());
         }
 
         /// <summary>The facility, the same object as before until a door is unlocked, a mine is gone or the day is another.</summary>

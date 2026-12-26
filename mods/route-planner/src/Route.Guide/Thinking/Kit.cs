@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Route.Guide.Thinking
 {
@@ -9,15 +10,21 @@ namespace Route.Guide.Thinking
     public sealed class Kit
     {
         private readonly HashSet<int> _kit = new HashSet<int>();
+        private readonly HashSet<int> _load = new HashSet<int>();
         private bool _aboard;
 
         /// <summary>To be told often enough to see the player step out of the ship.</summary>
         public void Look(bool aboard, IReadOnlyCollection<int> carried)
         {
             _kit.IntersectWith(carried);
+            _load.IntersectWith(carried);
             if (_aboard && !aboard)
             {
-                _kit.UnionWith(carried);
+                _kit.UnionWith(carried.Except(_load));
+            }
+            if (!aboard)
+            {
+                _load.UnionWith(carried.Except(_kit));
             }
             _aboard = aboard;
         }
@@ -30,6 +37,7 @@ namespace Route.Guide.Thinking
         public void Forget()
         {
             _kit.Clear();
+            _load.Clear();
             _aboard = false;
         }
     }
