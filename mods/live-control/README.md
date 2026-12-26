@@ -59,6 +59,12 @@ LC_LIVE_CONFIG="$(realpath ../../out/runs/edited-save/live.json)" pwsh start-bot
 node play/check-edit.mjs look ../../out/runs/edited-save ../../out/save-tools/Save.Tools.dll
 ```
 
+A day that does only what the route guide says, with a picture at every stop (the guide has to be in the bot's game):
+
+```bash
+node play/follow-guide.mjs experimentation ../../out/runs/guide-day
+```
+
 Tests:
 
 ```bash
