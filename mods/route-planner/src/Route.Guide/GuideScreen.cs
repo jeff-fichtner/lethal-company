@@ -96,7 +96,9 @@ namespace Route.Guide
             }
             _text ??= new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(12, Screen.height / 60), wordWrap = false, richText = false };
             var line = _text.fontSize * 1.5f;
-            var box = new Rect(Screen.width * 0.02f, Screen.height * 0.3f, Screen.width * 0.42f, (line * 3) + 12);
+            var widest = new[] { Words.Now, Words.Next, Words.Why }.Max(row => _text.CalcSize(new GUIContent(row)).x);
+            // Under the game's body figure and above its chat.
+            var box = new Rect(Screen.width * 0.02f, Screen.height * 0.38f, Mathf.Min(widest + 20, Screen.width * 0.7f), (line * 3) + 12);
             GUI.Box(box, GUIContent.none);
             Write(box, 0, line, Words.Now, new Color(0.4f, 1f, 0.5f));
             Write(box, 1, line, Words.Next, Color.white);
