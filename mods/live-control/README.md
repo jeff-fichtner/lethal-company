@@ -22,18 +22,28 @@ looks four times a second, keeps the last 500, and says when some were missed.
 The bot's game sends nothing to Steam, Discord or anyone else: no achievements, statistics, scores, lobbies or
 activity.
 
-- It plays a copy of the installed game, without the libraries that reach Steam and Discord (`closed-game.ps1`).
-  The player's own game is only read.
-- The mod refuses every web request to another machine, and stops the game when it can't.
-- The start refuses when a library is found anyway, when the game was updated since its code was read, or when a mod
-  names a way to the web that nobody has read. `pwsh start-bot-game.ps1 -Check` looks at all this and starts nothing.
-- `watch-bot-game.ps1` runs beside the game and closes it on any connection beyond this machine, or when less than
-  3 GB of memory is free. It writes to `watch.log` in the bot's folder.
+- It plays a copy of the installed game, without the libraries that reach Steam and Discord and without Unity's crash
+  reporter (`closed-game.ps1`). The player's own game is only read.
+- In the copy the game's maker has another name, so Unity keeps the bot's window settings, log and folder apart from the
+  player's. The same name goes into the bot's copy of any mod that spells out the player's folder.
+- The mod refuses every web request to another machine. It closes the game when it can't, or when the game isn't the copy.
+- The start refuses when a library is found anyway, when a file of the game isn't the one that was read
+  (`read-game.txt`), when a mod names a way to the web and that very file hasn't been read, or when live control isn't
+  the present build. `pwsh start-bot-game.ps1 -Check` looks at all this and starts nothing.
+- `watch-bot-game.ps1` runs beside the game. It closes the game on any connection beyond this machine, when less than
+  3 GB of memory is free, and when it can't look; the game also ends when the watch does. It looks every few seconds, so
+  it is the second line: what keeps the game in is the copy and the mod. It writes to `watch.log` in the bot's folder.
+
+After an update of the game: read what it sends out, as `closed-game.ps1` says, then write its files down as read:
+
+```bash
+pwsh -Command '. ../../read-env.ps1; ./closed-game.ps1 -Install (Get-Setting LC_INSTALL) -Bot (Get-Setting LC_BOT_GAME) -Accept'
+```
 
 ## Parts
 | Part | What it does |
 |---|---|
-| `src/Live.Host` | Stays loaded: the server, the game's thread, the bot's save folder |
+| `src/Live.Host` | Stays loaded: the server, the game's thread, the bot's save folder, and what refuses web requests |
 | `src/Live.Tools` | The tools, replaced while the game runs |
 | `src/Live.Tools/Thinking` | What decides without touching the game, so the tests run without it |
 | `src/Live.Protocol` | MCP, and reaching objects by path |
@@ -69,5 +79,6 @@ Tests:
 
 ```bash
 dotnet test --project tests/Live.Tests
-node --test play/compare-save.test.mjs
+node --test play/compare-save.test.mjs play/guide-view.test.mjs
+pwsh tests/watch/try-watch.ps1
 ```

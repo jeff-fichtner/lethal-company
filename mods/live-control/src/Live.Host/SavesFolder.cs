@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Reflection;
+using UnityEngine;
 
 namespace Live.Host
 {
@@ -10,8 +11,15 @@ namespace Live.Host
     /// </summary>
     internal static class SavesFolder
     {
+        /// <summary>What closed-game.ps1 calls the maker in the copy, so that Unity keeps its folder and settings apart from the player's.</summary>
+        private const string BotCompany = "LethalBotRun";
+
         public static void Use(string folder)
         {
+            if (Application.companyName != BotCompany)
+            {
+                throw new InvalidOperationException("This is not the copy closed-game.ps1 makes: it would share the player's settings");
+            }
             Directory.CreateDirectory(folder);
             var path = folder.Replace('\\', '/').TrimEnd('/');
             var field = typeof(ES3).Assembly

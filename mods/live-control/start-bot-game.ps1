@@ -25,7 +25,7 @@ if (-not (Test-Path $preloader))
 }
 
 $copy = & $PSScriptRoot/closed-game.ps1 -Install $install -Bot $bot
-Write-Host "Closed: $copy has no way to Steam or Discord"
+Write-Host "Closed: $copy has no way to Steam or Discord, and settings of its own"
 if ($Check)
 {
     exit 0
@@ -43,34 +43,61 @@ $arguments = @(
     '-logFile', "`"$(Join-Path $bot 'unity.log')`"")
 # The folder the live control writes recorded ways to.
 $env:LC_TRAILS = Join-Path $PSScriptRoot 'trails'
-$game = Start-Process (Join-Path $copy 'Lethal Company.exe') -ArgumentList $arguments -WorkingDirectory $copy -WindowStyle ($Show ? 'Normal' : 'Minimized') -PassThru
-$game.PriorityClass = 'BelowNormal'
-$game.Id | Set-Content (Join-Path $bot 'pid.txt')
 $log = Join-Path $bot 'watch.log'
-Start-Process pwsh -ArgumentList '-NoProfile', '-File', "`"$PSScriptRoot/watch-bot-game.ps1`"", '-Id', $game.Id, '-Log', "`"$log`"" -WindowStyle Hidden
-
-foreach ($second in 1..120)
+if (Test-Path $log)
 {
-    Start-Sleep -Seconds 1
-    if ($game.HasExited)
+    Move-Item $log (Join-Path $bot 'watch-prev.log') -Force
+}
+$game = Start-Process (Join-Path $copy 'Lethal Company.exe') -ArgumentList $arguments -WorkingDirectory $copy -WindowStyle ($Show ? 'Normal' : 'Minimized') -PassThru
+try
+{
+    $watch = Start-Process pwsh -ArgumentList '-NoProfile', '-File', "`"$PSScriptRoot/watch-bot-game.ps1`"", '-Id', $game.Id, '-Log', "`"$log`"" -WindowStyle Hidden -PassThru
+    $game.PriorityClass = 'BelowNormal'
+    $game.Id | Set-Content (Join-Path $bot 'pid.txt')
+    $watching = $false
+    foreach ($second in 1..120)
     {
-        throw "The game closed by itself after $second seconds (exit code $($game.ExitCode)); see $bot\watch.log and unity.log"
-    }
-    try
-    {
-        $health = Invoke-RestMethod "http://127.0.0.1:$port/health" -TimeoutSec 2
+        Start-Sleep -Seconds 1
+        if ($game.HasExited)
+        {
+            throw "The game closed after $second seconds (exit code $($game.ExitCode)); see watch.log, unity.log and BepInEx/LogOutput.log in $bot"
+        }
+        if ($watch.HasExited)
+        {
+            throw "The game's watch ended after $second seconds; see $log"
+        }
+        if (-not $watching)
+        {
+            $watching = (Test-Path $log) -and (Select-String "watching process $($game.Id)" $log -Quiet)
+            if (-not $watching -and $second -ge 30)
+            {
+                throw "The game isn't watched after $second seconds; see $log"
+            }
+            continue
+        }
+        try
+        {
+            $health = Invoke-RestMethod "http://127.0.0.1:$port/health" -TimeoutSec 2
+        }
+        catch [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException], [System.TimeoutException]
+        {
+            continue
+        }
         if (-not $health.nothingOut)
         {
-            Stop-Process -Id $game.Id -Force
-            throw 'The game answered without its web requests closed; it is stopped. Run publish.ps1'
+            throw 'The game answered without its web requests closed. Run publish.ps1'
         }
-        Write-Host "Running as process $($game.Id) after $second seconds: $($health | ConvertTo-Json -Compress)"
+        Write-Host "Running as process $($game.Id), watched by $($watch.Id), after $second seconds: $($health | ConvertTo-Json -Compress)"
         exit 0
     }
-    catch [System.Net.Http.HttpRequestException], [System.Threading.Tasks.TaskCanceledException], [System.TimeoutException]
-    {
-        continue
-    }
+    throw "The live control didn't answer within 120 seconds; see $bot/BepInEx/LogOutput.log"
 }
-Stop-Process -Id $game.Id -Force
-throw "The live control didn't answer within 120 seconds, so the game is stopped; see $bot\BepInEx\LogOutput.log"
+catch
+{
+    if (-not $game.HasExited)
+    {
+        $game.Kill($true)
+        Write-Host 'The game is stopped'
+    }
+    throw
+}

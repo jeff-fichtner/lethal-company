@@ -1,22 +1,66 @@
-# Runs beside the bot's game until it ends, and closes it when it reaches outside this machine or memory gets short.
-param([Parameter(Mandatory)][int]$Id, [Parameter(Mandatory)][string]$Log)
+# Runs beside the bot's game until it ends, and closes it when it reaches outside this machine, when memory gets short,
+# or when it can't be watched. The game ends with this script, however that ends.
+param([Parameter(Mandatory)][int]$Id, [Parameter(Mandatory)][string]$Log, [double]$LeastFree = 3)
 $ErrorActionPreference = 'Stop'
 . $PSScriptRoot/game-watch.ps1
 
+function Write-Log([string]$text)
+{
+    "$(Get-Date -Format s) $text" | Add-Content $Log
+}
+
 $lowest = [double]::MaxValue
 $most = 0
-while ($game = Get-Process -Id $Id -ErrorAction SilentlyContinue)
+$watching = $false
+$blind = 0
+$why = $null
+$game = $null
+try
 {
-    $free = Get-FreeGigabytes
-    $lowest = [Math]::Min($lowest, $free)
-    $most = [Math]::Max($most, $game.PrivateMemorySize64 / 1GB)
-    $why = if ($free -lt 3) { 'only {0:0.0} GB of memory is free' -f $free } else { Get-WayOut $game }
-    if ($why)
+    $game = Get-Process -Id $Id
+    Join-Life $game
+    while (-not $game.HasExited)
     {
-        Stop-Process -Id $Id -Force
-        "$(Get-Date -Format s) closed the game: $why" | Add-Content $Log
-        break
+        try
+        {
+            $free = Get-FreeGigabytes
+            $lowest = [Math]::Min($lowest, $free)
+            $why = if ($free -lt $LeastFree) { 'only {0:0.0} GB of memory is free' -f $free } else { Get-WayOut $game }
+            $most = [Math]::Max($most, $game.PrivateMemorySize64 / 1GB)
+            $blind = 0
+        }
+        catch
+        {
+            # Once can happen while the game starts or ends.
+            $blind++
+            if ($blind -eq 2)
+            {
+                $why = "it can't be watched: $($_.Exception.Message)"
+            }
+        }
+        if ($why)
+        {
+            break
+        }
+        if (-not $watching -and $blind -eq 0)
+        {
+            # start-bot-game.ps1 waits for this line.
+            Write-Log "watching process $Id"
+            $watching = $true
+        }
+        Start-Sleep -Seconds 2
     }
-    Start-Sleep -Seconds 2
 }
-'{0} the game is closed. Least memory free {1:0.0} GB, most used by the game {2:0.0} GB' -f (Get-Date -Format s), $lowest, $most | Add-Content $Log
+catch
+{
+    $why = "its watch failed: $($_.Exception.Message)"
+}
+finally
+{
+    if ($why -and $game -and -not $game.HasExited)
+    {
+        $game.Kill($true)
+        Write-Log "closed the game: $why"
+    }
+    Write-Log ('the game is closed. Least memory free {0:0.0} GB, most used by the game {1:0.0} GB' -f $lowest, $most)
+}

@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using HarmonyLib;
+using Live.Host.Thinking;
 using UnityEngine.Networking;
 
 namespace Live.Host
@@ -38,7 +39,7 @@ namespace Live.Host
         private static void OnlyHere(UnityWebRequest __instance)
         {
             var place = __instance.uri;
-            if (place.IsFile || place.IsLoopback)
+            if (!Outside.Is(place))
             {
                 return;
             }

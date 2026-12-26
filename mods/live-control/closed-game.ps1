@@ -1,71 +1,139 @@
-# Makes the copy of the game that the bot plays, and proves that it can send nothing out: no achievements, statistics,
-# scores or lobbies to Steam, no activity to Discord, no web requests. Gives back the copy's folder, or throws.
-param([Parameter(Mandatory)][string]$Install, [Parameter(Mandatory)][string]$Bot)
+# Makes the copy of the game that the bot plays, and proves two things: it can send nothing out (no achievements,
+# statistics, scores or lobbies to Steam, no activity to Discord, no web requests), and it keeps its settings, log and
+# saves apart from the player's. Gives back the copy's folder, or throws. With -Accept, the game's present files are
+# written down as the ones that were read.
+param([Parameter(Mandatory)][string]$Install, [Parameter(Mandatory)][string]$Bot, [switch]$Accept)
 $ErrorActionPreference = 'Stop'
 
 # The only ways out of the game's own code. The copy is made without them, so a call to them can't reach anybody.
 $waysOut = 'steam_api64.dll', 'steam_api.dll', 'steamclient64.dll', 'steamclient.dll', 'discord_game_sdk.dll'
+# Unity's crash reporter can upload what it writes, and outlives the game.
+$leftOut = $waysOut + 'UnityCrashHandler64.exe'
 
-# The game whose code was read for this. After an update: look for new calls out in the game's code, and for
-# UnityConnectSettings (Unity's own statistics and crash reports, which this game is built without) in
-# globalgamemanagers; then put the new sums here.
-$read = [ordered]@{
-    'Managed/Assembly-CSharp.dll' = '5F7DB5538B78DC408845A3002907619785AC9F9C6B6059D13DC9A602D9B65731'
-    'Managed/Assembly-CSharp-firstpass.dll' = '9F933E1A070722DA0CBFA00CCFF6546DC51F22C02995F4DD5AC6512BE3ECDD82'
-    'globalgamemanagers' = '7FD137F06F804676F067E8711D6279B22E597609ED557481EE9E4F55BD8316AC'
-}
+# Unity names the folder in LocalLow and the key in the registry after the company. A name of the same length can stand
+# in its place without moving anything else in the file.
+$company = 'ZeekerssRBLX'
+$botCompany = 'LethalBotRun'
 
-# Mods that name a way to the web in their code, and why each sends nothing. The host refuses web requests besides.
+# Mods and loader libraries that name a way out in their code, by the sum of the file that was read, and why each sends
+# nothing. The host refuses web requests besides.
 $readMods = @{
-    'Live.Host.dll' = 'listens on this machine only'
-    'LethalBots.dll' = 'plays sound files from its own folder'
-    'MMHOOK_Facepunch.Steamworks.Win64.dll' = 'names of the Steam library to hook, no calls'
+    '40E49BB314391CD7BDDC2644F8553EEBA92C194B940836B103DF16955C464E0C' = 'MonoMod.RuntimeDetour: looks a method of the web library up to find its address, calls none'
+    '9D1495F147AC93C4F81F84538C1A326E8F8A6AEFC78D6289D798F3CE1162C5E9' = 'MonoMod.Utils: starts uname, on Linux and Mac only'
+    '22D0ED164E740173CDF01F66B4ABFCB070B73C95846F857BCB9351826F817D6C' = 'FixPluginTypesSerialization: fetches symbols from Unity only for a version it has no addresses for; its settings are checked below'
+    'B04B704C6E2F4F1CFE6464ABF2AAB7A52FB33A5F76BED7DCFF5DC2CDAB20D79D' = 'MMHOOK_Facepunch.Steamworks: names of the Steam library to hook, no calls'
+    '444BDCAB000453D0627DA5E9BF566783983C20CF9FEF54E2B56E617B800275B0' = 'LethalBots: plays sound files from its own folder'
+}
+$namesAWayOut = 'System\.Net|UnityWebRequest|UnityEngine\.WWW|OpenURL|ProcessStartInfo|wininet|winhttp|ws2_32|discord_game_sdk|steam_api|steamclient'
+
+# Everything of the game that runs or says what runs, with its sum. The mod loader's own settings are the player's.
+function Get-Sums([string]$folder)
+{
+    $data = Join-Path $folder 'Lethal Company_Data'
+    $files = @(Get-ChildItem $folder -File -Force | Where-Object Extension -In '.dll', '.exe') +
+        @(Get-ChildItem $data -File -Force | Where-Object { $_.Extension -eq '.json' -or $_.Name -in 'globalgamemanagers', 'boot.config' }) +
+        @(Get-ChildItem (Join-Path $data 'Managed'), (Join-Path $data 'Plugins'), (Join-Path $folder 'MonoBleedingEdge') -Recurse -File -Force)
+    $sums = [Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
+    foreach ($file in $files | Where-Object Name -NotIn $leftOut)
+    {
+        $sums[[IO.Path]::GetRelativePath($folder, $file.FullName).Replace('\', '/')] = (Get-FileHash $file.FullName).Hash
+    }
+    return , $sums
 }
 
-foreach ($file in $read.Keys)
+function Get-Latin([string]$file)
 {
-    if ((Get-FileHash (Join-Path $Install "Lethal Company_Data/$file")).Hash -ne $read[$file])
+    return [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($file))
+}
+
+# Puts the bot's company in the player's place, wherever the file has it in this encoding.
+function Set-Company([string]$file, [Text.Encoding]$encoding)
+{
+    $old = [Text.Encoding]::Latin1.GetString($encoding.GetBytes($company))
+    $new = [Text.Encoding]::Latin1.GetString($encoding.GetBytes($botCompany))
+    $text = Get-Latin $file
+    if (-not $text.Contains($old))
     {
-        throw "The game was updated ($file): what it sends out has to be read again before the bot plays it. See closed-game.ps1"
+        throw "$file doesn't name $company, so the bot's settings can't be kept apart from the player's"
     }
+    [IO.File]::WriteAllBytes($file, [Text.Encoding]::Latin1.GetBytes($text.Replace($old, $new)))
 }
 
 $game = Join-Path $Bot 'game'
-robocopy $Install $game /MIR /XF @waysOut /NJH /NJS /NDL /NFL /NP | Out-Null
+$said = robocopy $Install $game /MIR /XF @leftOut /R:2 /W:1 /NJH /NJS /NDL /NFL /NP
 if ($LASTEXITCODE -ge 8)
 {
-    throw "The game couldn't be copied to $game (robocopy $LASTEXITCODE)"
+    throw "The game couldn't be copied to $game (robocopy $LASTEXITCODE): $($said -join ' ')"
 }
 $global:LASTEXITCODE = 0
+Get-ChildItem $game -Recurse -File -Force -Include $leftOut | Remove-Item -Force
+
+# The copy is compared, as it is what runs. After an update: look for new calls out in the game's code, and for
+# UnityConnectSettings (Unity's own statistics and crash reports, which this game is built without) in
+# globalgamemanagers; then run this with -Accept.
+$readFile = Join-Path $PSScriptRoot 'read-game.txt'
+$sums = Get-Sums $game
+if ($Accept)
+{
+    $sums.GetEnumerator() | ForEach-Object { "$($_.Value)  $($_.Key)" } | Set-Content $readFile
+}
+$read = @{}
+foreach ($line in Get-Content $readFile)
+{
+    $sum, $name = $line -split '  ', 2
+    $read[$name] = $sum
+}
+$changed = @(@($sums.Keys) + @($read.Keys) | Sort-Object -Unique | Where-Object { $sums[$_] -ne $read[$_] })
+if ($changed.Count -gt 0)
+{
+    throw "The game isn't the one that was read ($($changed.Count) files, the first $($changed[0])): what it sends out has to be read again before the bot plays it. See closed-game.ps1"
+}
 
 # Everywhere Windows looks for a library that isn't beside the game, too.
-Get-ChildItem $game -Recurse -File -Include $waysOut | Remove-Item
-$places = @([Environment]::SystemDirectory, $env:SystemRoot) + ($env:PATH -split ';' | Where-Object { $_ })
-$found = @(Get-ChildItem $Bot -Recurse -File -Include $waysOut) + @(foreach ($place in $places) { foreach ($name in $waysOut) { Get-Item (Join-Path $place $name) -ErrorAction SilentlyContinue } })
-if ($found.Count -gt 0)
+$places = @([Environment]::SystemDirectory, $env:SystemRoot) + ($env:PATH -split ';' | ForEach-Object { $_.Trim('"', ' ') } | Where-Object { $_ })
+$found = @((Get-ChildItem $Bot -Recurse -File -Force -Include $waysOut).FullName) +
+    @(foreach ($place in $places) { foreach ($name in $waysOut) { [IO.Path]::Combine($place, $name) } }) | Where-Object { $_ -and [IO.File]::Exists($_) }
+if ($found)
 {
-    throw "The game could still reach Steam or Discord through $($found.FullName -join ', ')"
+    throw "The game could still reach Steam or Discord through $($found -join ', ')"
 }
-foreach ($needed in 'winhttp.dll', 'Lethal Company.exe')
+if (-not (Test-Path (Join-Path $game 'winhttp.dll')))
 {
-    if (-not (Test-Path (Join-Path $game $needed)))
-    {
-        throw "$game has no $needed. Without the mod loader's winhttp.dll the mods that close the game don't load"
-    }
+    throw "$game has no winhttp.dll. Without the mod loader's library the mods that close the game don't load"
 }
 
+Set-Company (Join-Path $game 'Lethal Company_Data/globalgamemanagers') ([Text.Encoding]::ASCII)
+Set-Company (Join-Path $game 'Lethal Company_Data/app.info') ([Text.Encoding]::ASCII)
+
 $loader = Join-Path $Bot 'BepInEx'
-$mods = @(Get-ChildItem (Join-Path $loader 'plugins'), (Join-Path $loader 'patchers') -Recurse -File -Filter '*.dll' -ErrorAction SilentlyContinue)
-foreach ($mod in $mods)
+$hostBuilt = Join-Path $PSScriptRoot 'src/Live.Host/bin/Release/Live.Host.dll'
+$hostUsed = Join-Path $loader 'plugins/live-control/Live.Host.dll'
+if (-not (Test-Path $hostBuilt) -or -not (Test-Path $hostUsed) -or (Get-FileHash $hostBuilt).Hash -ne (Get-FileHash $hostUsed).Hash)
 {
-    $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($mod.FullName))
-    if ($text -match 'System\.Net|UnityWebRequest|discord_game_sdk|steam_api' -and -not $readMods.ContainsKey($mod.Name))
+    throw "The live control in $loader isn't this build; run publish.ps1 first. It is what refuses web requests"
+}
+foreach ($mod in Get-ChildItem $loader -Recurse -File -Force -Filter '*.dll')
+{
+    $text = Get-Latin $mod.FullName
+    if ($text.Contains([Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes($company))))
     {
-        throw "The mod $($mod.Name) names a way out ($($Matches[0])): read what it sends, then add it to closed-game.ps1"
+        Set-Company $mod.FullName ([Text.Encoding]::Unicode)
+        $text = Get-Latin $mod.FullName
+    }
+    # Without its zeros, text in two bytes a letter reads like text in one.
+    $both = $text + $text.Replace("`0", '')
+    if ($both.Contains($company))
+    {
+        throw "The mod $($mod.Name) names the player's own folder ($company) in a way closed-game.ps1 can't change"
+    }
+    if ($both -match $namesAWayOut -and $mod.FullName -ne (Get-Item $hostUsed).FullName -and -not $readMods.ContainsKey((Get-FileHash $mod.FullName).Hash))
+    {
+        throw "The mod $($mod.Name) names a way out ($($Matches[0])): read what it sends, then add its sum to closed-game.ps1"
     }
 }
-if (-not ($mods | Where-Object Name -eq 'Live.Host.dll'))
+$symbols = Get-ChildItem (Join-Path $loader 'config') -Force -Filter '*FixPluginTypesSerialization*' | Select-String '^\s*(FunctionOffsetLookupType\s*=\s*PreferPdb|UnityVersionOverride\s*=\s*\S)'
+if ($symbols)
 {
-    throw "Live control isn't in $loader; run publish.ps1 first. It is what refuses web requests"
+    throw "$($symbols[0].Path) makes a mod fetch files from Unity's server ($($symbols[0].Line)); set it back"
 }
 return $game

@@ -27,16 +27,15 @@ namespace Live.Host
             try
             {
                 NothingOut.Close();
+                _settings = LiveSettings.Load(Path.GetDirectoryName(Info.Location)!);
+                SavesFolder.Use(_settings.SavesFolder);
             }
             catch (Exception e)
             {
-                Logger.LogFatal($"The game is closed, as it could send something out: {e}");
+                Logger.LogFatal($"The game is closed, as it could send something out or play on the player's saves: {e}");
                 System.Diagnostics.Process.GetCurrentProcess().Kill();
                 return;
             }
-            var folder = Path.GetDirectoryName(Info.Location)!;
-            _settings = LiveSettings.Load(folder);
-            SavesFolder.Use(_settings.SavesFolder);
             Logger.LogInfo($"Saves: {_settings.SavesFolder}");
             // The tools answer while another window is in front.
             Application.runInBackground = true;
