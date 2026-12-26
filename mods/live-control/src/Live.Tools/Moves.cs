@@ -250,14 +250,27 @@ namespace Live.Tools
         /// <summary>Walks to an item and picks it up.</summary>
         public static IEnumerator Grab(GrabbableObject item, Outcome end, Func<string?>? stop = null)
         {
+            if (!GameNetworkManager.Instance.gameHasStarted && !item.itemProperties.canBeGrabbedBeforeGameStart)
+            {
+                end.Failed("the game lets nobody pick it up before the session's first landing");
+                yield break;
+            }
             var floor = Paths.Floor(item.transform.position, 4f);
-            if (floor == null)
+            var walk = new Outcome();
+            if (floor != null)
+            {
+                yield return WalkTo(floor.Value, 1.1f, walk, stop);
+            }
+            else if (item.isInShipRoom && Here.Me.isInHangarShipRoom)
+            {
+                // The walkable map comes with a moon; in orbit there is none, and the ship's room is open enough to cross.
+                yield return WalkStraight(item.transform.position, 1.1f, walk, 4);
+            }
+            else
             {
                 end.Failed("it lies off the walkable map");
                 yield break;
             }
-            var walk = new Outcome();
-            yield return WalkTo(floor.Value, 1.1f, walk, stop);
             if (!walk.Ok && (walk.Why == "dead" || Vector3.Distance(Here.Me.gameplayCamera.transform.position, item.transform.position) > 3.2f))
             {
                 end.Failed(walk.Why);
