@@ -1,5 +1,6 @@
 // Lands and does what the route guide says and nothing else, with a picture at every stop, until it says the day is done.
 //   node follow-guide.mjs <moon, as the terminal takes it> <new folder for the pictures>
+// From orbit it flies there and lands; on that moon already, it goes on with the day.
 // It needs the route guide in the bot's game. The player can't die on this day: it checks the guide, not the player.
 import fs from "node:fs";
 import path from "node:path";
@@ -99,11 +100,14 @@ async function follow(now) {
   }
 }
 
-const { phase: before } = await state();
-if (before !== "orbit") {
-  throw new Error(`The day starts in orbit, and the ship is not: ${before}`);
+const before = await state();
+const there = before.phase === "landed" && before.moon.toLowerCase().includes(moon.toLowerCase());
+if (!there && before.phase !== "orbit") {
+  throw new Error(`The day starts in orbit or on ${moon}, and the ship is not: ${before.phase}, ${before.moon}`);
 }
-await flyTo(moon);
+if (!there) {
+  await flyTo(moon);
+}
 const MORTAL = "StartOfRound.Instance.allowLocalPlayerDeath";
 const mortal = await read(MORTAL);
 await call("set_value", { path: MORTAL, value: false });
@@ -114,8 +118,10 @@ try {
 }
 
 async function day() {
-  await pullLever();
-  await waitFor("landed", 90);
+  if (!there) {
+    await pullLever();
+    await waitFor("landed", 90);
+  }
   const start = await state();
   say(`${start.moon}, weather ${start.weather}, seed ${start.seed}`);
 

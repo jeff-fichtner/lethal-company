@@ -77,6 +77,13 @@ namespace Live.Tools
                     end.Done();
                     yield break;
                 }
+                if (Here.Me.isClimbingLadder && Here.Me.currentTriggerInAnimationWith != null)
+                {
+                    // An order that ended halfway left the player on it.
+                    yield return Climb(Here.Me.currentTriggerInAnimationWith, up: goal.y > me.y);
+                    planned = -100;
+                    continue;
+                }
                 if (route == null || Time.time > planned + 1.5f)
                 {
                     planned = Time.time;
@@ -524,12 +531,47 @@ namespace Live.Tools
         private static IEnumerator Climb(InteractTrigger ladder, bool up)
         {
             Controls.Stand();
-            var on = new Outcome();
-            yield return Use(ladder, () => Here.Me.isClimbingLadder, on, 4);
+            if (!Here.Me.isClimbingLadder)
+            {
+                if (!up && !Here.Me.isCrouching)
+                {
+                    // From above, a ladder begins under the edge, out of reach for somebody who stands.
+                    Controls.Press(Key.LeftCtrl);
+                    yield return new WaitForSeconds(0.6f);
+                }
+                // Getting on takes a moment, and another E meanwhile lets go again.
+                yield return Use(ladder, () => ladder.usingLadder, new Outcome(), 4);
+                var gotOn = Time.time + 3;
+                while (ladder.usingLadder && !Here.Me.isClimbingLadder && Time.time < gotOn)
+                {
+                    yield return null;
+                }
+                if (!Here.Me.isClimbingLadder)
+                {
+                    if (Here.Me.isCrouching)
+                    {
+                        Controls.Press(Key.LeftCtrl);
+                    }
+                    yield break;
+                }
+            }
             var until = Time.time + 15;
-            while (on.Ok && Here.Me.isClimbingLadder && Time.time < until)
+            var height = Here.Feet.y;
+            var moved = Time.time;
+            while (Here.Me.isClimbingLadder && Time.time < until)
             {
                 Controls.Hold(up ? Key.W : Key.S, true);
+                if (Mathf.Abs(Here.Feet.y - height) > 0.05f)
+                {
+                    height = Here.Feet.y;
+                    moved = Time.time;
+                }
+                else if (Time.time > moved + 0.7f)
+                {
+                    // Some ladders end a little under the ground they stand on; the game holds on there until E lets go.
+                    Controls.Press(Key.E);
+                    moved = Time.time;
+                }
                 yield return null;
             }
             Controls.Hold(Key.W, false);
