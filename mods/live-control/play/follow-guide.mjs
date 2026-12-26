@@ -4,6 +4,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { call } from "./live.mjs";
+import { shown } from "./guide-view.mjs";
+import { flyTo, pause, pullLever, read, state, waitFor } from "./ship.mjs";
 
 const [moon, target] = process.argv.slice(2);
 if (!moon || !target) {
@@ -15,9 +17,6 @@ if (fs.existsSync(folder)) {
 }
 fs.mkdirSync(folder, { recursive: true });
 
-const pause = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
-const read = async (at, depth = 0) => (await call("get_value", { path: at, depth })).value;
-const state = () => call("game_state");
 const GUIDE = "Route.Guide.GuidePlugin";
 const lines = [];
 
@@ -34,46 +33,47 @@ async function picture(name) {
   return file;
 }
 
-async function waitFor(phase, seconds) {
-  for (let waited = 0; waited < seconds; waited++) {
-    if ((await state()).phase === phase) {
-      return;
-    }
-    await pause(1);
-  }
-  throw new Error(`Still ${(await state()).phase} after ${seconds} s, not ${phase}`);
-}
-
-async function pullLever() {
-  await call("walk_to", { x: 8.3, y: 0.8, z: -14.3, within: 0.4, straight: true });
-  const used = await call("use", { name: "StartGameLever" });
-  if (!used.Ok) {
-    throw new Error(`The lever wasn't pulled: ${used.Why}`);
-  }
-}
-
-/** What the guide shows: the next stop with its place, and the panel's words; null while there is none. */
+/** What the guide shows, or null while it shows nothing. The course is read in one call, as the guide makes a new one several times a second. */
 async function guide() {
-  if ((await read(`${GUIDE}.Words`)) === null) {
-    return null;
-  }
-  const words = await Promise.all(["Now", "Next", "Why"].map((row) => read(`${GUIDE}.Words.${row}`)));
-  const legs = await read(`${GUIDE}.Course.Legs.Count`);
-  if (legs === 0) {
-    return { words, legs };
-  }
-  const leg = `${GUIDE}.Course.Legs[0]`;
-  const corners = await read(`${leg}.Walk.Corners.Length`);
-  const end = await Promise.all(["X", "Y", "Z"].map((axis) => read(`${leg}.Walk.Corners[${corners - 1}].${axis}`)));
-  const to = String(await read(`${leg}.To`));
-  return {
-    words,
-    legs,
-    to,
-    end,
-    thing: to === "Scrap" ? await read(`${leg}.Thing.Piece.Name`) : null,
-    door: to === "WayIn" || to === "WayOut" ? await read(`${leg}.Door.Number`) : null,
+  return shown(await read(`${GUIDE}.Course`, 5, 1000), await read(`${GUIDE}.Words`, 1));
+}
+
+/** Steps into the elevator at the end of the walk, having called it when it is on the other floor, and rides it. */
+async function ride() {
+  const lift = "RoundManager.Instance.currentMineshaftElevator";
+  const height = async (point) => (await read(`${lift}.${point}.position`)).y;
+  const feet = async () => (await read("StartOfRound.Instance.localPlayerController.transform.position")).y;
+  const settled = async (down) => {
+    for (let waited = 0; waited < 40; waited++) {
+      if ((await read(`${lift}.elevatorFinishedMoving`)) && (await read(`${lift}.elevatorMovingDown`)) === down) {
+        return true;
+      }
+      await pause(1);
+    }
+    return false;
   };
+  const top = await height("elevatorTopPoint");
+  const bottom = await height("elevatorBottomPoint");
+  const isBelow = async () => Math.abs((await feet()) - bottom) < Math.abs((await feet()) - top);
+  const below = await isBelow();
+  if ((await read(`${lift}.elevatorMovingDown`)) !== below) {
+    await call("call_function", { path: `${lift}.CallElevator`, arguments: [below] });
+  }
+  if (!(await settled(below))) {
+    return { Ok: false, Why: "the elevator didn't come" };
+  }
+  await pause(2);
+  const inside = await read(`${lift}.elevatorInsidePoint.position`);
+  const stepped = await call("walk_to", { x: inside.x, y: inside.y, z: inside.z, within: 0.6, straight: true });
+  if (!stepped.Ok) {
+    return { Ok: false, Why: `not in the elevator: ${stepped.Why}` };
+  }
+  await call("call_function", { path: `${lift}.PressElevatorButton` });
+  if (!(await settled(!below))) {
+    return { Ok: false, Why: "the elevator didn't arrive" };
+  }
+  await pause(2);
+  return (await isBelow()) === below ? { Ok: false, Why: "the elevator went without the player" } : { Ok: true };
 }
 
 async function follow(now) {
@@ -84,64 +84,73 @@ async function follow(now) {
       return call("go_through", { entrance: now.door });
     case "Scrap": {
       const walked = await call("walk_to", { x, y, z, within: 1.5 });
-      const got = await call("grab", { name: now.thing });
-      return { Ok: got.Ok, Why: `${got.Why}; walked: ${walked.Why}` };
+      return walked.Ok ? call("grab", { name: now.thing }) : walked;
     }
-    case "Lift":
-      return call("walk_to", { x, y, z, within: 0.8 });
+    case "Lift": {
+      const walked = await call("walk_to", { x, y, z, within: 2.5 });
+      return walked.Ok ? ride() : walked;
+    }
     case "Ship": {
-      await call("walk_to", { x, y, z, within: 1 });
-      return call("drop_all");
+      const walked = await call("walk_to", { x, y, z, within: 1 });
+      return walked.Ok ? call("drop_all") : walked;
     }
     default:
       throw new Error(`The guide names a stop this script doesn't know: ${now.to}`);
   }
 }
 
-if (!(await state()).moon.toLowerCase().includes(moon.toLowerCase())) {
-  await call("terminal", { commands: `${moon}; confirm` });
-  await pause(3);
-  while (await read("StartOfRound.Instance.travellingToNewLevel")) {
-    await pause(1);
-  }
+const { phase: before } = await state();
+if (before !== "orbit") {
+  throw new Error(`The day starts in orbit, and the ship is not: ${before}`);
 }
-await call("set_value", { path: "StartOfRound.Instance.allowLocalPlayerDeath", value: false });
-await pullLever();
-await waitFor("landed", 90);
-const start = await state();
-say(`${start.moon}, weather ${start.weather}, seed ${start.seed}`);
+await flyTo(moon);
+const MORTAL = "StartOfRound.Instance.allowLocalPlayerDeath";
+const mortal = await read(MORTAL);
+await call("set_value", { path: MORTAL, value: false });
+try {
+  await day();
+} finally {
+  await call("set_value", { path: MORTAL, value: mortal });
+}
 
-let failed = 0;
-for (let step = 0; step < 80; step++) {
-  let now = null;
-  for (let tries = 0; tries < 60 && now === null; tries++) {
-    now = await guide();
-    if (now === null) {
-      await pause(0.5);
+async function day() {
+  await pullLever();
+  await waitFor("landed", 90);
+  const start = await state();
+  say(`${start.moon}, weather ${start.weather}, seed ${start.seed}`);
+
+  let failed = 0;
+  for (let step = 0; step < 80; step++) {
+    let now = null;
+    for (let tries = 0; tries < 60 && now === null; tries++) {
+      now = await guide();
+      if (now === null) {
+        await pause(0.5);
+      }
     }
+    const { time, phase } = await state();
+    if (now === null || phase !== "landed") {
+      say(`${time} no guide (${phase})`);
+      break;
+    }
+    if (now.legs === 0) {
+      say(`${time} ${now.words.join(" | ")} [${await picture("done")}]`);
+      break;
+    }
+    const [x, y, z] = now.end;
+    await call("look_at", { x, y, z });
+    await pause(0.8);
+    const shot = await picture(now.to);
+    await call("stop");
+    const done = await follow(now);
+    say(`${time} ${now.words.join(" | ")} [${shot}] ${done.Ok ? "done" : `FAILED: ${done.Why}`}`);
+    failed = done.Ok ? 0 : failed + 1;
+    if (failed === 4) {
+      say("Stopped after four failures in a row");
+      break;
+    }
+    await pause(0.6);
   }
-  const { time, phase } = await state();
-  if (now === null || phase !== "landed") {
-    say(`${time} no guide (${phase})`);
-    break;
-  }
-  if (now.legs === 0) {
-    say(`${time} ${now.words.join(" | ")} [${await picture("done")}]`);
-    break;
-  }
-  const [x, y, z] = now.end;
-  await call("look_at", { x, y, z });
-  await pause(0.8);
-  const shot = await picture(now.to);
-  await call("stop");
-  const done = await follow(now);
-  say(`${time} ${now.words.join(" | ")} [${shot}] ${done.Ok ? "done" : `FAILED: ${done.Why}`}`);
-  failed = done.Ok ? 0 : failed + 1;
-  if (failed === 4) {
-    say("Stopped after four failures in a row");
-    break;
-  }
-  await pause(0.6);
+  const end = await state();
+  say(`Aboard: ${end.shipScrap.count} pieces worth ${end.shipScrap.value}`);
 }
-const end = await state();
-say(`Aboard: ${end.shipScrap.count} pieces worth ${end.shipScrap.value}`);

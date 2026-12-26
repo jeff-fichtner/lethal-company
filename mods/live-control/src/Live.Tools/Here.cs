@@ -39,8 +39,8 @@ namespace Live.Tools
             .Where(i => i.itemProperties.isScrap && !i.deactivated)
             .ToList();
 
-        /// <summary>Scrap lying in the ship, ready to sell.</summary>
-        public static List<GrabbableObject> Stored => Scrap.Where(i => (i.isInShipRoom || i.isInElevator) && !i.isHeld).ToList();
+        /// <summary>Scrap lying in the ship's room. What lies on the deck outside it is gone when the ship leaves.</summary>
+        public static List<GrabbableObject> Stored => Scrap.Where(i => i.isInShipRoom && !i.isHeld).ToList();
 
         public static List<EnemyAI> Enemies => RoundManager.Instance.SpawnedEnemies
             .Where(e => e != null && !e.isEnemyDead)
