@@ -87,9 +87,12 @@ namespace Live.Tools.Fair
             {
                 yield break;
             }
-            // Before the button, on the ship's floor: it hangs beside the door's inner side.
+            // It hangs beside the door's inner side. The suits stand along the same wall, so the way is down the middle of the ship.
             var at = button.transform.position;
-            yield return Moves.WalkStraight(new Vector3(at.x + 1.1f, Here.Feet.y, at.z + 0.4f), 0.5f, new Outcome(), 5);
+            var middle = Here.Round.middleOfShipNode.position.z;
+            yield return Moves.WalkStraight(new Vector3(Here.Feet.x, Here.Feet.y, middle), 0.5f, new Outcome(), 2);
+            yield return Moves.WalkStraight(new Vector3(at.x + 1.2f, Here.Feet.y, middle), 0.5f, new Outcome(), 4);
+            yield return Moves.WalkStraight(new Vector3(at.x + 1.2f, Here.Feet.y, at.z + 1), 0.4f, new Outcome(), 2);
             yield return Moves.Use(button, () => Here.Round.hangarDoorsClosed != open, new Outcome(), 4);
         }
 
