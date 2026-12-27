@@ -79,7 +79,7 @@ namespace Live.Tools
         }
 
         /// <summary>What tells one state of the run from another.</summary>
-        private static string Holds()
+        internal static string Holds()
         {
             var clock = Here.Clock;
             var credits = Object.FindObjectOfType<Terminal>().groupCredits;

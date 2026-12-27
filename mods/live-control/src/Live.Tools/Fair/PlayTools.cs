@@ -22,6 +22,7 @@ namespace Live.Tools.Fair
                 : round.overrideRandomSeed ? "the seed is chosen"
                 : null;
             CountedGame.Now!.Begin(GameNetworkManager.Instance.saveFileNum + 1, run, notNew);
+            CountedGame.Now.Saved(SessionTools.Holds());
             return new { counted = true, save = CountedGame.Now.Save };
         }
 
