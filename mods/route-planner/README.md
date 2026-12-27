@@ -19,7 +19,8 @@ what the quota still lacks, and the time to spare. `K` hides and shows both.
   stop follows the player four times a second.
 - It leads only where a person gets through. The walkable map is made for the monsters, who jump up
   walls and over pits: the guide takes a jump of up to 2.25 m, a rail of up to 2.35 m, a gap no wider
-  than a jump at a walk, a drop of up to 15 m, and ladders. The game closes most ladders to a player
+  than a jump at a walk, a drop of up to 15 m
+  that ends under no roof, and ladders. The game closes most ladders to a player
   with a two-handed piece, the ship's too; its rear one can be jumped where the ground is high.
   In a cluttered room the line can still run under something low, where a person ducks.
 - It leads around mines, spikes and turrets where there is a way around, and over the mineshaft's

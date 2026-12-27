@@ -24,6 +24,9 @@ namespace Live.Tools
 
         private const float Nearby = 5f;
 
+        // Lower than this, a way down can lead in under something.
+        private const float Storey = 3f;
+
         // A layer that stops the body, but nobody stands on a rail across a pit.
         private const string Rail = "Railing";
 
@@ -283,6 +286,12 @@ namespace Live.Tools
             const float Step = 0.1f;
             // Room for somebody who ducks, over the rail or under a beam.
             const float Body = 1f;
+            // Under a roof or a bridge nobody lands who falls from above it. A ladder's foot can stand under the edge
+            // itself, and one lands a step further out.
+            if (from.y - to.y > Storey && Covered(from.y, to) && Covered(from.y, to + new Vector3(to.x - from.x, 0, to.z - from.z).normalized))
+            {
+                return float.PositiveInfinity;
+            }
             // What is open below the ledge one gets onto doesn't help.
             var lowest = Mathf.Max(0.3f, to.y - from.y + 0.05f);
             var free = 0f;
@@ -301,6 +310,14 @@ namespace Live.Tools
                 }
             }
             return float.PositiveInfinity;
+        }
+
+        /// <summary>Whether a roof or a deck lies over a place, below the height one falls from.</summary>
+        private static bool Covered(float height, Vector3 place)
+        {
+            // On what is lower than a person, one lands.
+            const float Standing = 2.5f;
+            return Physics.Linecast(new Vector3(place.x, height + 0.3f, place.z), place + (Vector3.up * Standing), Solid, QueryTriggerInteraction.Ignore);
         }
 
         /// <summary>The widest stretch between two places with no ground under it.</summary>

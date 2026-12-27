@@ -229,7 +229,8 @@ namespace Live.Tools
                         }
                         else
                         {
-                            yield return Jump();
+                            // Straight up it comes down where it was.
+                            yield return JumpUp(next);
                             ducked = Time.time;
                         }
                         planned = -100;
@@ -688,15 +689,18 @@ namespace Live.Tools
             Controls.Press(Key.Space);
         }
 
-        /// <summary>Jumps onto a ledge, for a player whose hands are too full for its ladder.</summary>
+        /// <summary>Jumps onto a ledge, or over an edge and down.</summary>
         private static IEnumerator JumpUp(Vector3 ledge)
         {
             Controls.LookAhead();
             Controls.WalkTowards(ledge);
             yield return new WaitForSeconds(0.1f);
+            // On a way down another roof or pipe can lie between, from which the map leads back up: on over that too.
+            var start = Here.Feet.y;
+            var down = start - ledge.y > 3f;
             yield return Jump();
-            var until = Time.time + 1.2f;
-            while (Time.time < until && Flat(Here.Feet, ledge) > 0.3f)
+            var until = Time.time + (down ? 3.5f : 1.2f);
+            while (Time.time < until && Flat(Here.Feet, ledge) > 0.3f && !(down && Here.Feet.y < start - 3f))
             {
                 Controls.WalkTowards(ledge);
                 yield return null;
