@@ -122,8 +122,14 @@ namespace Live.Tools.Fair
                     tell($"not at the desk: {end.Why}");
                     yield break;
                 }
-                foreach (var piece in Here.Carried.Where(i => i.itemProperties.isScrap).ToList())
+                // A piece that wouldn't go down is tried again after the others.
+                var arms = Here.Carried.Where(i => i.itemProperties.isScrap).ToList();
+                foreach (var piece in arms.Concat(arms).ToList())
                 {
+                    if (!Here.Alive || !Here.Carried.Contains(piece))
+                    {
+                        continue;
+                    }
                     var put = new Outcome();
                     yield return PutOnCounter(piece, desk, put);
                     if (!put.Ok && Here.Alive && brought > 0)

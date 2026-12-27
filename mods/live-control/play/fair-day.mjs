@@ -7,12 +7,18 @@ import { pause } from "./ship.mjs";
 
 export const run = (from = 0) => call("fair_run", { from });
 
-/** Waits for a phase of the ship, by the player's own screens. */
-export async function until(phase, seconds) {
+/** Waits for a phase of the ship, by the player's own screens. Tells whether the crew was fired meanwhile, and takes pictures of it into the folder. */
+export async function until(phase, seconds, folder) {
+  let fired = false;
+  // The ship is in orbit for the game only once the crew's firing has run its course.
   for (let waited = 0; waited < seconds; waited += 2) {
     const now = await run();
-    if (now.phase === phase) {
-      return now;
+    if (now.fired) {
+      fired = true;
+      await picture(folder, `fired-${String(waited).padStart(3, "0")}`);
+    }
+    if (now.phase === phase && !now.fired) {
+      return { ...now, fired };
     }
     await pause(2);
   }
@@ -61,9 +67,9 @@ export async function playDay({ moon, folder, aboard = 0.6, entrance = 0, fetch 
     await picture(folder, "home");
     await call("fair_ship", { act: "take_off" });
   }
-  const end = await until("orbit", left ? 1200 : 240);
+  const end = await until("orbit", left ? 1200 : 240, folder);
   await pause(12);
-  return { ...(await run()), alive: over.alive && !left, healthThen: over.health, startedWith: landed.ship.value, endedAt: end.time };
+  return { ...(await run()), alive: over.alive && !left, healthThen: over.health, startedWith: landed.ship.value, fired: end.fired, endedAt: end.time };
 }
 
 if (process.argv[1].endsWith("fair-day.mjs")) {

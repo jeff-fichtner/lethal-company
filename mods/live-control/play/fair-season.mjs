@@ -41,6 +41,7 @@ if (!known) {
 }
 const type = async (commands) => (await call("fair_ship", { act: "type", commands })).screens.map((s) => s.screen);
 
+/** Sells at the Company. Tells whether the crew was fired after it. */
 async function sell(day, wanted) {
   await call("fair_ship", { act: "fly", moon: "company" });
   await call("fair_ship", { act: "land" });
@@ -64,19 +65,8 @@ async function sell(day, wanted) {
   if ((await run()).alive) {
     await call("fair_ship", { act: "take_off" });
   }
-  await until("orbit", 240);
-}
-
-/** Lets the ship's screens run out after a day. Tells whether the crew was fired, with pictures of it. */
-async function endOfDay() {
-  let fired = false;
-  for (let second = 0; second < 15 || (await run()).fired; second++) {
-    if ((await run()).fired) {
-      fired = true;
-      await picture(path.join(folder, "fired"), String(second).padStart(2, "0"));
-    }
-    await pause(1);
-  }
+  const { fired } = await until("orbit", 240, path.join(folder, `day-${day}-company`));
+  await pause(12);
   return fired;
 }
 
@@ -93,9 +83,10 @@ if (fs.existsSync(cut)) {
 for (let day = first; day < first + Number(most) && !fs.existsSync(path.join(folder, "stop")); day++) {
   const before = await run();
   const stop = nextStop(before);
+  let fired;
   if (stop.sell) {
     tell(`-- ${stop.why}`);
-    await sell(day, stop.sell);
+    fired = await sell(day, stop.sell);
   } else {
     const { moon, weather } = moonsOn((await type("moons"))[0], before.moon);
     const list = shopping(before);
@@ -104,9 +95,9 @@ for (let day = first; day < first + Number(most) && !fs.existsSync(path.join(fol
     }
     tell(`-- day ${before.daysPlayed + 1}: ${moon} (${weather}), ${before.daysLeft} days left, bought ${list.join(" and ") || "nothing"}`);
     const end = await playDay({ moon, folder: path.join(folder, `day-${day}`), fetch: list.length > 0, enough: enoughToday(before), tell });
+    fired = end.fired;
     tell(`   ${end.alive ? "alive" : "died"} on ${end.moon}, aboard ${end.startedWith} -> ${end.ship.value}`);
   }
-  const fired = await endOfDay();
   if (kind === "counted") {
     fs.copyFileSync(path.join(botGame, "saves", "counted-game.json"), path.join(folder, "counted-game.json"));
   }
