@@ -38,6 +38,7 @@ namespace Live.Tools.Thinking
         private readonly Dictionary<(int x, int y, int z), Vector3> _cells = new Dictionary<(int, int, int), Vector3>();
         private readonly Dictionary<((int, int, int) from, int direction), bool> _steps = new Dictionary<((int, int, int), int), bool>();
         private readonly Dictionary<(int x, int y, int z), HashSet<(int x, int y, int z)>> _trail = new Dictionary<(int x, int y, int z), HashSet<(int x, int y, int z)>>();
+        private readonly HashSet<((int x, int y, int z) cell, int direction)> _shut = new HashSet<((int x, int y, int z) cell, int direction)>();
         private (int x, int y, int z)? _stood;
         private readonly HashSet<(int x, int y, int z)> _done = new HashSet<(int, int, int)>();
         private IReadOnlyList<Crossing> _crossings = new Crossing[0];
@@ -74,6 +75,27 @@ namespace Live.Tools.Thinking
                 }
             }
             _stood = here;
+        }
+
+        /// <summary>From here one doesn't get on towards a place, whatever it looks like.</summary>
+        public void Shut(Vector3 at, Vector3 towards)
+        {
+            var way = new Vector3(towards.X - at.X, 0, towards.Z - at.Z);
+            if (way.Length() < 0.1f)
+            {
+                return;
+            }
+            way = Vector3.Normalize(way);
+            foreach (var cell in _cells.Where(c => Vector3.Distance(c.Value, at) < StoodBy).Select(c => c.Key).ToList())
+            {
+                for (var i = 0; i < Directions.Length; i++)
+                {
+                    if (Vector3.Dot(Vector3.Normalize(new Vector3(Directions[i].x, 0, Directions[i].z)), way) > 0.6f)
+                    {
+                        _shut.Add((cell, i));
+                    }
+                }
+            }
         }
 
         private void Link((int x, int y, int z) from, (int x, int y, int z) to)
@@ -345,6 +367,10 @@ namespace Live.Tools.Thinking
 
         private bool Free((int, int, int) from, int direction, Vector3 to)
         {
+            if (_shut.Contains((from, direction)))
+            {
+                return false;
+            }
             // Of ground not seen yet only whether a step leads there now is asked, so it is not kept.
             var seen = _cells.ContainsKey(Key(to));
             if (seen && _steps.TryGetValue((from, direction), out var known))
@@ -501,6 +527,10 @@ namespace Live.Tools.Thinking
         private bool Straight(Vector3 a, Vector3 b, Func<(int, int, int), float> fears)
         {
             if (MathF.Abs(a.Y - b.Y) > 0.4f || !_open(a, b))
+            {
+                return false;
+            }
+            if (_shut.Count > 0 && _shut.Any(s => Vector3.Distance(_cells[s.cell], a) < StoodBy && Vector3.Dot(Vector3.Normalize(b - a), Vector3.Normalize(new Vector3(Directions[s.direction].x, 0, Directions[s.direction].z))) > 0.8f))
             {
                 return false;
             }

@@ -111,6 +111,15 @@ namespace Live.Tools.Fair
             return known.Ground.Way(Of(from), Of(to), Here.Me.twoHanded, Dangers())?.Select(Of).ToArray();
         }
 
+        /// <summary>Walked against something that no look had shown: that way is closed from now on.</summary>
+        public static void Stopped(Vector3 at, Vector3 towards)
+        {
+            if (Leads)
+            {
+                Known.Ground.Shut(Of(at), Of(towards));
+            }
+        }
+
         public static List<Danger> Dangers()
         {
             return Explorer.Dangers(Known, Time.time);

@@ -45,6 +45,9 @@ namespace Live.Tools
         // Around a thing that can't be got at, no longer than this.
         private const float GrabPatience = 14f;
 
+        // The game lets the view go down no further than 60 degrees.
+        private const float Steepest = 52f;
+
         private static readonly FieldInfo DoorIsOpen = typeof(DoorLock).GetField("isDoorOpened", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new ToolException("The game has no isDoorOpened any more");
 
@@ -210,6 +213,10 @@ namespace Live.Tools
                     if (Vector3.Distance(Here.Feet, checkedPlace) < 0.5f)
                     {
                         stuck++;
+                        if (stuck % 4 == 0)
+                        {
+                            Fair.Eyes.Stopped(me, next);
+                        }
                         var leaf = DoorAhead(me, next, open: true);
                         // A jump from below a walkway lands on it, so where the way doesn't lead up, ducking comes first.
                         var duck = stuck % 3 == (next.y > me.y + 0.3f ? 2 : 1);
@@ -360,6 +367,7 @@ namespace Live.Tools
                 yield break;
             }
             var late = Time.time + GrabPatience;
+            var told = "";
             for (var attempt = 0; attempt < 4 && Time.time < late; attempt++)
             {
                 if (!Here.Alive)
@@ -368,6 +376,9 @@ namespace Live.Tools
                     yield break;
                 }
                 var aim = new Outcome();
+                // Nobody looks straight down at their feet: what lies there is taken ducked, with the eyes further down.
+                yield return Duck(Steepness(item) > Steepest);
+                told = $"{told}; from {Vector3.Distance(Here.Me.gameplayCamera.transform.position, item.transform.position):0.0} m";
                 yield return Aim(c => c != null && c.GetComponent<GrabbableObject>() == item, InSight(item.GetComponents<Collider>()).Concat(PlacesOn(item.GetComponents<Collider>())), aim);
                 if (aim.Ok)
                 {
@@ -377,6 +388,7 @@ namespace Live.Tools
                     {
                         yield return null;
                     }
+                    told = $"{told} pressed";
                     if (item.playerHeldBy == Here.Me)
                     {
                         Controls.LookAhead();
@@ -398,8 +410,9 @@ namespace Live.Tools
                 }
             }
             var covers = Covers(item);
+            yield return Duck(false);
             Controls.LookAhead();
-            end.Failed(covers == null ? "it couldn't be picked up" : $"the {covers.itemProperties.itemName} lies in front of it: take that away first");
+            end.Failed(covers == null ? $"it couldn't be picked up{told}, {InView()?.name ?? "nothing"} in view" : $"the {covers.itemProperties.itemName} lies in front of it: take that away first");
 
             // Under machines and shelves an item can be taken from further away than one gets to it.
             bool InReach()
@@ -410,6 +423,23 @@ namespace Live.Tools
                 }
                 looked = Time.time;
                 return InSight(item.GetComponents<Collider>()).Any();
+            }
+        }
+
+        /// <summary>How far down one has to look at a thing, in degrees.</summary>
+        private static float Steepness(GrabbableObject item)
+        {
+            var way = item.transform.position - Here.Me.gameplayCamera.transform.position;
+            return Mathf.Atan2(-way.y, new Vector2(way.x, way.z).magnitude) * Mathf.Rad2Deg;
+        }
+
+        private static IEnumerator Duck(bool down)
+        {
+            for (var tries = 0; tries < 3 && Here.Alive && Here.Me.isCrouching != down; tries++)
+            {
+                Controls.Sprint = false;
+                Controls.Press(Key.LeftCtrl);
+                yield return new WaitForSeconds(0.45f);
             }
         }
 
