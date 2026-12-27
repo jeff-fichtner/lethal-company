@@ -124,9 +124,15 @@ namespace Live.Tools.Fair
                 }
                 foreach (var piece in Here.Carried.Where(i => i.itemProperties.isScrap).ToList())
                 {
-                    yield return Hands.Take(piece);
                     var put = new Outcome();
-                    yield return Moves.Use(desk.triggerScript, () => !Here.Carried.Contains(piece), put, 5);
+                    yield return PutOnCounter(piece, desk, put);
+                    if (!put.Ok && Here.Alive && brought > 0)
+                    {
+                        tell($"rings first: what lies on the counter is in the way of the {piece.itemProperties.itemName}");
+                        yield return Ring(tell);
+                        yield return ToDesk(new Outcome());
+                        yield return PutOnCounter(piece, desk, put);
+                    }
                     if (put.Ok)
                     {
                         brought += piece.scrapValue;
@@ -137,12 +143,35 @@ namespace Live.Tools.Fair
                     }
                     yield return new WaitForSeconds(0.5f);
                 }
+                if (Here.Me.twoHanded)
+                {
+                    // Nobody climbs the ship's ladder with both hands full.
+                    yield return Hands.DropScrap(new Outcome());
+                }
                 yield return ToShip();
             }
             if (brought > 0 || wanted == 0)
             {
                 yield return Ring(tell);
                 yield return ToShip();
+            }
+        }
+
+        /// <summary>Puts a piece on the counter, from another side where something on it is in the way.</summary>
+        private static IEnumerator PutOnCounter(GrabbableObject piece, DepositItemsDesk desk, Outcome end)
+        {
+            yield return Hands.Take(piece);
+            foreach (var side in new[] { Vector3.zero, new Vector3(0, 0, 1.2f), new Vector3(0, 0, -1), new Vector3(0.8f, 0, 0.5f) })
+            {
+                if (side != Vector3.zero)
+                {
+                    yield return Moves.WalkStraight(Down[Down.Length - 1] + side, 0.3f, new Outcome(), 2.5f);
+                }
+                yield return Moves.Use(desk.triggerScript, () => !Here.Carried.Contains(piece), end, 5);
+                if (end.Ok || !Here.Alive)
+                {
+                    yield break;
+                }
             }
         }
 
