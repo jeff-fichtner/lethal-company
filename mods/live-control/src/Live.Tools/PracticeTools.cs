@@ -139,6 +139,58 @@ namespace Live.Tools
             };
         }
 
+        [LiveTool("practice_stuck", "While a practice day is on: how much of the seen ground the fair player gets to from where it stands, which exits, and where and why that ground ends.")]
+        public static object Stuck()
+        {
+            var known = Eyes.Known;
+            var feet = Eyes.Of(Here.Feet);
+            var free = known.Ground.From(feet, Here.Me.twoHanded, new List<Danger>());
+            var wary = known.Ground.From(feet, Here.Me.twoHanded, Eyes.Dangers());
+            var ends = known.Ground.Ends(feet, Here.Me.twoHanded);
+            return new
+            {
+                feet = Here.Feet.ToString("0.00"),
+                grounded = Here.Me.thisController.isGrounded,
+                seen = known.Ground.Count,
+                reached = free.All().Count(),
+                stranded = Eyes.Stranded,
+                exits = known.Of(Sort.Exit).Select(e => $"{e.Name} at {Tell(e.Place)}: {Metres(free, e.Place)}, with dangers {Metres(wary, e.Place)}"),
+                things = known.Things.Where(t => t.Sort != Sort.Scrap && t.Sort != Sort.Exit).Select(t => $"{t.Sort} {t.Name} at {Tell(t.Place)} doing {t.Doing}, {Time.time - t.At:0} s ago{(known.GivenUp(t.Id) ? ", given up" : "")}"),
+                openings = known.Ground.Openings().OrderBy(o => System.Numerics.Vector3.Distance(o.place, feet)).Take(12).Select(o => $"{Tell(o.place)} wide {o.size}{(o.stairs ? " stairs" : "")}: {Metres(wary, o.place)}"),
+                ends = ends.OrderBy(e => System.Numerics.Vector3.Distance(e.from, feet)).Take(12).Select(e => $"{Tell(e.from)} to {Tell(e.to)}{(e.shut ? " walked against" : "")}"),
+                endsShut = ends.Count(e => e.shut),
+                endsInAll = ends.Count,
+                looks = known.Ground.Beyond(feet, 4).Where(b => free.To(b) != null).OrderBy(b => System.Numerics.Vector3.Distance(b, feet)).Take(9).Select(Look).ToList(),
+                drawn = known.Ground.Drawn(feet, Here.Me.twoHanded, 9),
+                crossings = WalkableMap.All().Select(c => c.crossing)
+                    .Where(c => System.Numerics.Vector3.Distance(c.From, feet) < 8 || System.Numerics.Vector3.Distance(c.To, feet) < 8)
+                    .Select(c => $"{Tell(c.From)} to {Tell(c.To)}{(c.Ladder ? " ladder" : "")} passable {c.Passable(Here.Me.twoHanded)} gap {c.Gap:0.0} barrier {c.Barrier:0.0}, from seen {known.Ground.Has(c.From)} reached {free.To(c.From) != null}, to seen {known.Ground.Has(c.To)}, pit {Moves.OverAPit(Eyes.Of(c.From), Eyes.Of(c.To))}"),
+            };
+
+            static string Tell(System.Numerics.Vector3 at)
+            {
+                return $"{at.X:0.0},{at.Y:0.0},{at.Z:0.0}";
+            }
+
+            static string Metres(KnownGround.Distances ground, System.Numerics.Vector3 to)
+            {
+                return ground.To(to) is float metres ? $"{metres:0} m" : "no way";
+            }
+        }
+
+        /// <summary>What a look from the player's eye to a spot past the end of seen ground meets, and the walkable ground nearest to the spot.</summary>
+        private static string Look(System.Numerics.Vector3 beyond)
+        {
+            var spot = Eyes.Of(beyond);
+            var eye = Here.Me.gameplayCamera.transform.position;
+            var hits = new[] { 0, -KnownGround.Step }
+                .Select(down => Eyes.Meets(new Ray(eye, spot + (Vector3.up * down) - eye), Vector3.Distance(eye, spot) + 1.4f, out var h)
+                    ? $"{h.collider.transform.parent?.name}/{h.collider.name}/{LayerMask.LayerToName(h.collider.gameObject.layer)} {h.distance:0.0} m at {h.point.ToString("0.0")} up {h.normal.y:0.0} ground {(NavMesh.SamplePosition(h.point, out var under, 2f, NavMesh.AllAreas) ? $"{Vector3.Distance(under.position, h.point):0.00}, seen {Eyes.Known.Ground.Has(Eyes.Of(under.position))}" : "none")}"
+                    : "nothing");
+            var ground = NavMesh.SamplePosition(spot, out var near, 2f, NavMesh.AllAreas) ? $"{near.position.ToString("0.0")} kind {near.mask:X}" : "none";
+            return $"{spot.ToString("0.0")} ground {ground}, looks {Vector3.Distance(eye, spot):0.0} m: {string.Join("; ", hits)}";
+        }
+
         /// <summary>The square metres of the building's floor, by the kind of ground.</summary>
         private static string FloorArea()
         {

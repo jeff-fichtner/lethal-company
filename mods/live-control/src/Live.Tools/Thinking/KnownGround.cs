@@ -29,6 +29,9 @@ namespace Live.Tools.Thinking
         // A rise from one place to the next that only stairs and ramps have.
         private const float Slope = 0.35f;
 
+        // As often a stair that goes on is visited before it counts as explored.
+        private const int StairVisits = 3;
+
         // Smaller openings are gaps in what was looked at, not ways on.
         private const int LeastOpening = 3;
 
@@ -57,6 +60,7 @@ namespace Live.Tools.Thinking
         private readonly HashSet<((int x, int y, int z) cell, int direction)> _shut = new HashSet<((int x, int y, int z) cell, int direction)>();
         private (int x, int y, int z)? _stood;
         private readonly HashSet<(int x, int y, int z)> _done = new HashSet<(int, int, int)>();
+        private readonly Dictionary<(int x, int y, int z), int> _visits = new Dictionary<(int x, int y, int z), int>();
         private readonly Dictionary<(int x, int y, int z), float> _beyond = new Dictionary<(int x, int y, int z), float>();
         private IReadOnlyList<Crossing> _crossings = new Crossing[0];
 
@@ -126,6 +130,46 @@ namespace Live.Tools.Thinking
             }
         }
 
+        /// <summary>Where the ground one gets to ends though seen ground goes on beside it: the step between, and whether it was walked against something there.</summary>
+        public List<(Vector3 from, Vector3 to, bool shut)> Ends(Vector3 from, bool bothHands)
+        {
+            var reached = Search(from, bothHands, _ => (0, 0), null);
+            var ends = new List<(Vector3, Vector3, bool)>();
+            foreach (var cell in reached.Keys)
+            {
+                for (var i = 0; i < Directions.Length; i++)
+                {
+                    var next = Neighbour(cell, i);
+                    if (next != null && !reached.ContainsKey(next.Value))
+                    {
+                        ends.Add((_cells[cell], _cells[next.Value], _shut.Contains((cell, i))));
+                    }
+                }
+            }
+            return ends;
+        }
+
+        /// <summary>The seen ground around a place drawn from above, one letter a cell, north up: R one gets there, L and it leads on, X a step from there is shut, o seen only, l and it leads on.</summary>
+        public List<string> Drawn(Vector3 around, bool bothHands, int cells)
+        {
+            var reached = Search(around, bothHands, _ => (0, 0), null);
+            var (x, y, z) = Key(around);
+            var lines = new List<string>();
+            for (var up = 1; up >= -2; up--)
+            {
+                lines.Add($"storey {y + up}, x from {(x - cells) * Step:0.0}, z down from {(z + cells) * Step:0.0}");
+                for (var north = cells; north >= -cells; north--)
+                {
+                    lines.Add(string.Concat(Enumerable.Range(-cells, (2 * cells) + 1).Select(east =>
+                    {
+                        var cell = (x + east, y + up, z + north);
+                        return !_cells.ContainsKey(cell) ? "." : reached.ContainsKey(cell) ? (Leads(cell) ? "L" : _shut.Any(s => s.cell == cell) ? "X" : "R") : Leads(cell) ? "l" : "o";
+                    })));
+                }
+            }
+            return lines;
+        }
+
         private void Link((int x, int y, int z) from, (int x, int y, int z) to)
         {
             if (!_trail.TryGetValue(from, out var links))
@@ -160,7 +204,14 @@ namespace Live.Tools.Thinking
         {
             foreach (var cell in _cells)
             {
-                if (Vector3.Distance(cell.Value, place) < within)
+                if (Vector3.Distance(cell.Value, place) >= within)
+                {
+                    continue;
+                }
+                // A stair leads somewhere, so one visit that showed nothing more of it doesn't settle it.
+                _visits.TryGetValue(cell.Key, out var visits);
+                _visits[cell.Key] = ++visits;
+                if (visits >= StairVisits || !StairLeads(cell.Key))
                 {
                     _done.Add(cell.Key);
                 }
@@ -179,12 +230,63 @@ namespace Live.Tools.Thinking
             }
         }
 
-        /// <summary>Everything seen is worked through and nothing was left: every opening counts again.</summary>
-        public bool LookAgain()
+        /// <summary>
+        /// Everything seen is worked through and nothing was left: every opening counts again, and so does every step that
+        /// seemed shut. A step is walked against for many reasons, and most of them pass.
+        /// </summary>
+        public void LookAgain()
         {
-            var any = _done.Count > 0;
             _done.Clear();
-            return any;
+            _visits.Clear();
+            _shut.Clear();
+        }
+
+        /// <summary>The steps about a place that seemed shut are tried anew.</summary>
+        public void Unshut(Vector3 place, float within)
+        {
+            _shut.RemoveWhere(s => _cells.TryGetValue(s.cell, out var at) && Vector3.Distance(at, place) < within);
+        }
+
+        /// <summary>The nearest step from about a place onto floor not seen yet, or null when none is left.</summary>
+        public (Vector3 to, bool stairs)? Onward(Vector3 place)
+        {
+            (Vector3, bool)? onward = null;
+            var least = float.PositiveInfinity;
+            foreach (var cell in _cells)
+            {
+                var far = Vector3.Distance(cell.Value, place);
+                if (far >= Nook || _done.Contains(cell.Key))
+                {
+                    continue;
+                }
+                for (var i = 0; i < Directions.Length; i++)
+                {
+                    var to = cell.Value + new Vector3(Directions[i].x * Step, 0, Directions[i].z * Step);
+                    var stairs = Climbs(cell.Key, i);
+                    // Down a stair goes before the edge beside it.
+                    var score = far + (stairs ? 0 : Nook);
+                    if (score < least && Neighbour(cell.Key, i) == null && Free(cell.Key, i, to))
+                    {
+                        least = score;
+                        onward = (to, stairs);
+                    }
+                }
+            }
+            return onward;
+        }
+
+        /// <summary>Whether the ground rises or falls up to a place from the side opposite to a direction: a stair goes on that way.</summary>
+        private bool Climbs((int x, int y, int z) cell, int direction)
+        {
+            var behind = direction < 4 ? (direction + 2) % 4 : 4 + ((direction + 2) % 4);
+            return Neighbour(cell, behind) is (int, int, int) before && MathF.Abs(_cells[before].Y - _cells[cell].Y) > Slope;
+        }
+
+        /// <summary>Whether a stair goes on from a place into what has not been seen.</summary>
+        private bool StairLeads((int x, int y, int z) cell)
+        {
+            return Enumerable.Range(0, Directions.Length)
+                .Any(i => Climbs(cell, i) && Neighbour(cell, i) == null && Free(cell, i, _cells[cell] + new Vector3(Directions[i].x * Step, 0, Directions[i].z * Step)));
         }
 
         /// <summary>The way over seen ground with the least walking and danger, or null.</summary>

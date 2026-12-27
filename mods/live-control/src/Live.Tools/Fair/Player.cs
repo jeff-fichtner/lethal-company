@@ -32,7 +32,15 @@ namespace Live.Tools.Fair
         // Metres a second, ladders and doors on the way included.
         private const float SlowestWalk = 1.8f;
 
+        // Seconds in one place without a reason to wait there.
+        private const float Patience = 20;
+
+        // Steps it takes onto floor no look has shown, at one opening.
+        private const int Gropes = 3;
+
         private static readonly List<string> Log = new List<string>();
+        private static Standstill _still = new Standstill(Patience);
+        private static readonly System.Random Dice = new System.Random();
         private static float _glanced;
         private static int _glances;
         private static int _alarms;
@@ -81,6 +89,7 @@ namespace Live.Tools.Fair
             Log.Clear();
             _glances = 0;
             _alarms = 0;
+            _still = new Standstill(Patience);
             _workedOut = false;
             _fled = false;
             _powerless = false;
@@ -212,6 +221,12 @@ namespace Live.Tools.Fair
                 {
                     Tell($"sees gate {gate.Name} shut");
                 }
+                var times = _still.Times(Eyes.Of(Here.Feet), Time.time);
+                if (times > 0)
+                {
+                    yield return WayOff(times);
+                }
+                Eyes.Weigh();
                 var act = Explorer.Next(Eyes.Known, How(toShip));
                 if (act.Deed == Deed.Glance && Time.time < _glanced + GlanceAgain)
                 {
@@ -225,6 +240,42 @@ namespace Live.Tools.Fair
                 yield return Do(act, toShip);
                 yield return null;
             }
+        }
+
+        /// <summary>
+        /// It stood still here, whatever held it up. Each time about the same place it drops more of what it believes, and
+        /// tries something else: other steps, the jumps it leaves out by daylight, a way by another place.
+        /// </summary>
+        /// <param name="lost">Nothing is left to do that it knows of: all it has looked at is looked at again.</param>
+        private static IEnumerator WayOff(int times, bool lost = false)
+        {
+            var ground = Eyes.Known.Ground;
+            Tell($"stands still at {Here.Feet}, {times} times here: tries another way");
+            yield return GetDown();
+            ground.Changed();
+            if (lost)
+            {
+                ground.LookAgain();
+            }
+            else if (times > 1)
+            {
+                ground.Unshut(Eyes.Of(Here.Feet), 5);
+            }
+            if (times > 1)
+            {
+                Eyes.Stranded = true;
+                Eyes.Weigh();
+                var places = ground.From(Eyes.Of(Here.Feet), Here.Me.twoHanded, Eyes.Dangers()).All()
+                    .Where(p => p.metres > 4 && p.metres < 6 + (4 * times))
+                    .Select(p => Eyes.Of(p.place))
+                    .ToList();
+                if (places.Count > 0)
+                {
+                    var late = Time.time + 12;
+                    yield return Moves.WalkTo(places[Dice.Next(places.Count)], 0.8f, new Outcome(), () => Interrupted(0) ?? (Time.time > late ? "takes too long" : null));
+                }
+            }
+            yield return LookAround();
         }
 
         private static IEnumerator Do(Act act, float toShip)
@@ -244,6 +295,7 @@ namespace Live.Tools.Fair
                     if (end.Ok)
                     {
                         known.Forget(act.Thing.Id);
+                        _still.Rest();
                         Tell($"took {piece!.itemProperties.itemName} ({piece.scrapValue})");
                         if (act.Thing.Name == "Apparatus")
                         {
@@ -280,6 +332,7 @@ namespace Live.Tools.Fair
                         {
                             Tell($"not there: {end.Why}, at {Here.Feet}");
                         }
+                        yield return StepOn(act.Place.Value);
                         // Ticked off before the look: what the look adds is new.
                         known.Ground.Explored(act.Place.Value);
                         yield return LookAround();
@@ -298,6 +351,7 @@ namespace Live.Tools.Fair
                         break;
                     }
                     yield return Moves.Work(door);
+                    _still.Rest();
                     known.GiveUp(act.Thing.Id);
                     known.Ground.Changed();
                     yield return LookAround();
@@ -336,6 +390,7 @@ namespace Live.Tools.Fair
                     Tell($"at {Vector3.Distance(Eyes.Of(act.Place.Value), Here.Feet):0.0} m from there: {end.Why}");
                     if (end.Ok)
                     {
+                        _still.Rest();
                         Controls.LookAt(Eyes.Of(act.Thing!.Place));
                         yield return new WaitForSeconds(0.8f);
                         Controls.LookAhead();
@@ -354,16 +409,52 @@ namespace Live.Tools.Fair
                     break;
                 default:
                     Controls.Stand();
-                    yield return new WaitForSeconds(act.Deed == Deed.Freeze ? 0.6f : 2f);
+                    yield return new WaitForSeconds(act.Deed == Deed.Freeze ? 0.6f : 1f);
                     if (act.Deed == Deed.StandStill)
                     {
                         Eyes.Stranded = true;
-                        yield return GetDown();
-                        known.Ground.LookAgain();
-                        known.Ground.Changed();
-                        yield return LookAround();
+                        yield return WayOff(_still.Stuck(Eyes.Of(Here.Feet)), lost: true);
+                    }
+                    else
+                    {
+                        _still.Rest();
                     }
                     break;
+            }
+            if (end.Why.StartsWith("stuck") && Here.Alive)
+            {
+                yield return WayOff(_still.Stuck(Eyes.Of(Here.Feet)));
+            }
+        }
+
+        /// <summary>At an opening it looks where the floor leads on, down a stair or around a corner; what no look shows, it feels with its feet.</summary>
+        private static IEnumerator StepOn(System.Numerics.Vector3 opening)
+        {
+            var known = Eyes.Known;
+            for (var steps = 0; steps <= Gropes && Here.Alive; steps++)
+            {
+                var onward = known.Ground.Onward(steps == 0 ? opening : Eyes.Of(Here.Feet));
+                if (onward == null)
+                {
+                    yield break;
+                }
+                var (to, stairs) = onward.Value;
+                var spot = Eyes.Of(to);
+                Controls.LookAt(spot + (Vector3.down * (stairs ? 0.6f : 0)));
+                yield return new WaitForSeconds(0.35f);
+                if (Explorer.Alarm(known, How(0)) != null)
+                {
+                    yield break;
+                }
+                if (known.Ground.Onward(steps == 0 ? opening : Eyes.Of(Here.Feet))?.to != to)
+                {
+                    continue;
+                }
+                if (steps == Gropes || Moves.Flat(spot, Here.Feet) > 2 || Eyes.Dangers().Any(d => Vector3.Distance(Eyes.Of(d.Center), spot) < 3))
+                {
+                    yield break;
+                }
+                yield return Moves.WalkStraight(spot, 0.25f, new Outcome(), 0.9f);
             }
         }
 
@@ -466,6 +557,7 @@ namespace Live.Tools.Fair
             yield return Standing(() => lift.Moves, 40);
             yield return new WaitForSeconds(1.5f);
             Eyes.Riding = false;
+            _still.Rest();
             // Where it came from is worked through: the elevator leads nowhere new any more.
             Eyes.Known.GiveUp(act.Thing.Id);
             Eyes.Known.Ground.Changed();

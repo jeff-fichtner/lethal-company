@@ -58,6 +58,9 @@ namespace Live.Tools
         private static readonly FieldInfo DoorIsOpen = typeof(DoorLock).GetField("isDoorOpened", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new ToolException("The game has no isDoorOpened any more");
 
+        /// <summary>How the feet get on, over all walks: one that is called off every few seconds is as stuck as one that isn't.</summary>
+        private static readonly Footing Feet = new Footing();
+
         /// <summary>Walks ducked, which makes no sound.</summary>
         public static bool Quiet { get; set; }
 
@@ -71,9 +74,7 @@ namespace Live.Tools
             Paths.Route? route = null;
             var corner = 1;
             var planned = -100f;
-            var checkedAt = Time.time;
-            var checkedPlace = Here.Feet;
-            var stuck = 0;
+            Feet.Begin(Threats.Numbers(Here.Feet), Time.time);
             var noWay = 0;
             var climbs = 0;
             var nearest = float.PositiveInfinity;
@@ -82,6 +83,7 @@ namespace Live.Tools
             var duckUntil = -100f;
             var leapt = -100f;
             var pitAt = -100f;
+            var steppedBack = -100f;
             var edgeAt = -100f;
             var edge = false;
             while (true)
@@ -166,8 +168,7 @@ namespace Live.Tools
                 if (door != null)
                 {
                     yield return Work(door);
-                    checkedAt = Time.time;
-                    checkedPlace = Here.Feet;
+                    Feet.Again(Threats.Numbers(Here.Feet), Time.time);
                     planned = -100;
                     continue;
                 }
@@ -192,12 +193,20 @@ namespace Live.Tools
                     {
                         climbs = 0;
                     }
-                    checkedAt = Time.time;
-                    checkedPlace = Here.Feet;
+                    Feet.Again(Threats.Numbers(Here.Feet), Time.time);
                     planned = -100;
                     continue;
                 }
-                if (Fair.Eyes.Leads && GapAhead(me, next) && Pit(me + ((next - me).normalized * 0.7f)))
+                var gap = GapAhead(me, next) && !(Fair.Eyes.Leads && Fair.Eyes.Goes(me, next, 1f));
+                if (gap && Fair.Eyes.Leads && Time.time > steppedBack + 2 && Fair.Eyes.Footing(me) is Vector3 firm && Flat(firm, me) > 0.15f)
+                {
+                    // Over the edge by half a foot, the gap is beside the way and not in it: back onto the floor first.
+                    steppedBack = Time.time;
+                    yield return WalkStraight(firm, 0.1f, new Outcome(), 0.6f);
+                    planned = -100;
+                    continue;
+                }
+                if (Fair.Eyes.Leads && gap && Pit(me + ((next - me).normalized * 0.7f)))
                 {
                     // A miss over a deep pit is the end: another way, or none.
                     Controls.Stand();
@@ -206,23 +215,28 @@ namespace Live.Tools
                     if (Time.time > pitAt + 0.5f)
                     {
                         pitAt = Time.time;
-                        stuck++;
+                        Feet.Trouble();
                     }
-                    if (stuck > 9)
+                    if (Feet.Stuck > 9)
                     {
-                        end.Failed("a pit in the way");
+                        Feet.GiveUp();
+                        end.Failed("stuck before a pit in the way");
                         yield break;
                     }
                     yield return null;
                     continue;
                 }
-                if (GapAhead(me, next) && Fair.Eyes.Leads && OverAPit(me, me + ((next - me).normalized * 2.4f)))
+                if (gap && Fair.Eyes.Leads && OverAPit(me, me + ((next - me).normalized * 2.4f)))
                 {
                     Fair.Eyes.Stopped(me, next);
                     planned = -100;
-                    stuck++;
+                    if (Time.time > pitAt + 0.5f)
+                    {
+                        pitAt = Time.time;
+                        Feet.Trouble();
+                    }
                 }
-                else if (GapAhead(me, next))
+                else if (gap)
                 {
                     yield return Jump();
                 }
@@ -231,8 +245,7 @@ namespace Live.Tools
                     // Over a rail or onto a ledge, with the run up to it: close to the wall the jump falls short.
                     leapt = Time.time;
                     yield return JumpUp(next);
-                    checkedAt = Time.time;
-                    checkedPlace = Here.Feet;
+                    Feet.Again(Threats.Numbers(Here.Feet), Time.time);
                     planned = -100;
                     continue;
                 }
@@ -250,7 +263,7 @@ namespace Live.Tools
                     Controls.Sprint = false;
                 }
                 var low = Quiet || Time.time < duckUntil || LowAhead(me, next);
-                if (Fair.Eyes.Open && !edge && Flat(me, next) > StraightOn && stuck == 0 && Mathf.Abs(next.y - me.y) < Level)
+                if (Fair.Eyes.Open && !edge && Flat(me, next) > StraightOn && Feet.Stuck == 0 && Mathf.Abs(next.y - me.y) < Level)
                 {
                     Controls.LookAbout();
                 }
@@ -264,57 +277,50 @@ namespace Live.Tools
                     ducked = Time.time;
                     Controls.Press(Key.LeftCtrl);
                 }
-                if (Time.time > checkedAt + 1f)
+                if (Feet.Fails(Threats.Numbers(Here.Feet), Time.time))
                 {
-                    if (Vector3.Distance(Here.Feet, checkedPlace) < 0.5f)
+                    var stuck = Feet.Stuck;
+                    if (stuck % 4 == 0)
                     {
-                        stuck++;
-                        if (stuck % 4 == 0)
-                        {
-                            Fair.Eyes.Stopped(me, next);
-                        }
-                        var leaf = DoorAhead(me, next, open: true);
-                        // A jump from below a walkway lands on it, so where the way doesn't lead up, ducking comes first.
-                        var duck = stuck % 3 == (next.y > me.y + 0.3f ? 2 : 1);
-                        if (stuck > 9)
-                        {
-                            Controls.Stand();
-                            end.Failed($"stuck at {StateTools.Round(Here.Feet)[0]}, {StateTools.Round(Here.Feet)[1]}, {StateTools.Round(Here.Feet)[2]}");
-                            yield break;
-                        }
-                        if (stuck % 3 == 2 && leaf != null)
-                        {
-                            // In a narrow tunnel an open door can stand across the way.
-                            yield return Work(leaf);
-                        }
-                        else if (Fair.Eyes.Leads && !duck && PitAround(Here.Feet))
-                        {
-                            // No jump and no step aside at the edge of a pit.
-                            Fair.Eyes.Stopped(me, next);
-                        }
-                        else if (stuck % 3 == 0)
-                        {
-                            yield return StepAside(next, stuck % 2 == 0);
-                        }
-                        else if (duck)
-                        {
-                            // Between pipes and beams the way can be too low without anything ahead to see.
-                            duckUntil = Time.time + 2.5f;
-                        }
-                        else
-                        {
-                            // Straight up it comes down where it was.
-                            yield return JumpUp(next);
-                            ducked = Time.time;
-                        }
-                        planned = -100;
+                        Fair.Eyes.Stopped(me, next);
+                    }
+                    var leaf = DoorAhead(me, next, open: true);
+                    // A jump from below a walkway lands on it, so where the way doesn't lead up, ducking comes first.
+                    var duck = stuck % 3 == (next.y > me.y + 0.3f ? 2 : 1);
+                    if (stuck > 9)
+                    {
+                        Feet.GiveUp();
+                        Controls.Stand();
+                        end.Failed($"stuck at {StateTools.Round(Here.Feet)[0]}, {StateTools.Round(Here.Feet)[1]}, {StateTools.Round(Here.Feet)[2]}");
+                        yield break;
+                    }
+                    if (stuck % 3 == 2 && leaf != null)
+                    {
+                        // In a narrow tunnel an open door can stand across the way.
+                        yield return Work(leaf);
+                    }
+                    else if (Fair.Eyes.Leads && !duck && PitAround(Here.Feet))
+                    {
+                        // No jump and no step aside at the edge of a pit.
+                        Fair.Eyes.Stopped(me, next);
+                    }
+                    else if (stuck % 3 == 0)
+                    {
+                        yield return StepAside(next, stuck % 2 == 0);
+                    }
+                    else if (duck)
+                    {
+                        // Between pipes and beams the way can be too low without anything ahead to see.
+                        duckUntil = Time.time + 2.5f;
                     }
                     else
                     {
-                        stuck = Mathf.Max(0, stuck - 1);
+                        // Straight up it comes down where it was.
+                        yield return JumpUp(next);
+                        ducked = Time.time;
                     }
-                    checkedAt = Time.time;
-                    checkedPlace = Here.Feet;
+                    planned = -100;
+                    Feet.Again(Threats.Numbers(Here.Feet), Time.time);
                 }
                 yield return null;
             }

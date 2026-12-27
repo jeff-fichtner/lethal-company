@@ -36,6 +36,9 @@ namespace Live.Tools.Fair
 
         // The height at which a look goes on over the floor, and as deep as it is followed.
         private const float Chest = 1.4f;
+
+        // Past the end of seen floor it goes on level, down a stair or up one.
+        private static readonly float[] Rises = { 0, 0, 0, -KnownGround.Step, -KnownGround.Step, KnownGround.Step };
         private const float Passage = 12f;
         private const float Roomwide = 12f;
 
@@ -116,6 +119,26 @@ namespace Live.Tools.Fair
             Last = _inside;
             _inside = null;
             _outside = null;
+        }
+
+        /// <summary>Works out anew which jumps, drops and ladders it takes from where it stands: what it decides next goes by them.</summary>
+        public static void Weigh()
+        {
+            Cross(Known);
+        }
+
+        /// <summary>Whether the floor goes on for a few steps towards a place, in a straight line.</summary>
+        public static bool Goes(Vector3 from, Vector3 towards, float metres)
+        {
+            return NavMesh.SamplePosition(from, out var a, 0.6f, Ground)
+                && Moves.Flat(a.position, from) < 0.15f
+                && !NavMesh.Raycast(a.position, Vector3.MoveTowards(a.position, towards, metres), out _, Ground);
+        }
+
+        /// <summary>The floor nearest to the feet: an edge can be stood on that is no floor any more.</summary>
+        public static Vector3? Footing(Vector3 feet)
+        {
+            return NavMesh.SamplePosition(feet, out var hit, 1f, Ground) ? hit.position : (Vector3?)null;
         }
 
         public static Vector3[]? Way(Vector3 from, Vector3 to)
@@ -355,7 +378,8 @@ namespace Live.Tools.Fair
             }
             for (var i = 0; i < EdgeRays && _edges.Count > 0; i++)
             {
-                var spot = Of(_edges[Dice.Next(_edges.Count)]);
+                var level = Of(_edges[Dice.Next(_edges.Count)]);
+                var spot = level + (Vector3.up * Rises[Dice.Next(Rises.Length)]);
                 var way = spot - camera.position;
                 var shown = view.WorldToViewportPoint(spot);
                 if (shown.z > 0 && shown.x > 0 && shown.x < 1 && shown.y > 0 && shown.y < 1)
@@ -363,7 +387,7 @@ namespace Live.Tools.Fair
                     Touch(known, new Ray(camera.position, way), way.magnitude + 0.6f);
                     if (i % 4 == 0)
                     {
-                        Beyond(known, camera.position, spot);
+                        Beyond(known, camera.position, level);
                     }
                 }
             }
@@ -372,8 +396,8 @@ namespace Live.Tools.Fair
             {
                 var angle = (float)Dice.NextDouble() * Mathf.PI * 2;
                 var far = (float)Dice.NextDouble() * BigStep;
-                var spot = Here.Feet + new Vector3(Mathf.Cos(angle) * far, 0, Mathf.Sin(angle) * far);
-                Touch(known, new Ray(camera.position, spot - camera.position), 4);
+                var spot = Here.Feet + new Vector3(Mathf.Cos(angle) * far, i % 2 == 0 ? 0 : -far, Mathf.Sin(angle) * far);
+                Touch(known, new Ray(camera.position, spot - camera.position), 5.5f);
             }
         }
 
@@ -403,16 +427,22 @@ namespace Live.Tools.Fair
                 .Count(s => Vector3.Angle(Vector3.ProjectOnPlane(s - eye, Vector3.up), forward) < HalfView && !Physics.Linecast(eye, s + (Vector3.up * 0.3f), Blocks, QueryTriggerInteraction.Ignore));
         }
 
-        /// <summary>Takes in the ground a look meets. Rails are looked through, a walkway's floor is met.</summary>
-        private static void Touch(Known known, Ray ray, float reach)
+        /// <summary>What a look meets first. Rails are looked through, a walkway's floor is met.</summary>
+        internal static bool Meets(Ray ray, float reach, out RaycastHit hit)
         {
-            var solid = Physics.Raycast(ray, out var hit, reach, Blocks, QueryTriggerInteraction.Ignore);
+            var solid = Physics.Raycast(ray, out hit, reach, Blocks, QueryTriggerInteraction.Ignore);
             if (Physics.Raycast(ray, out var deck, solid ? hit.distance : reach, Rails, QueryTriggerInteraction.Ignore) && deck.normal.y > Flat)
             {
                 hit = deck;
                 solid = true;
             }
-            if (!solid || hit.normal.y < Flat || (hit.distance > Sight.InTheDark && !Lit(Of(hit.point))))
+            return solid;
+        }
+
+        /// <summary>Takes in the ground a look meets.</summary>
+        private static void Touch(Known known, Ray ray, float reach)
+        {
+            if (!Meets(ray, reach, out var hit) || hit.normal.y < Flat || (hit.distance > Sight.InTheDark && !Lit(Of(hit.point))))
             {
                 return;
             }
