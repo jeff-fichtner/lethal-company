@@ -255,7 +255,7 @@ namespace Live.Tools.Thinking
         }
 
         /// <summary>What a step onto each endangered place costs, as metres. What walks is measured over the ground.</summary>
-        private Func<(int, int, int), float> Fears(IReadOnlyList<Danger> dangers)
+        private Func<(int, int, int), (float near, float shot)> Fears(IReadOnlyList<Danger> dangers)
         {
             var walkers = dangers
                 .Where(d => d.Walks)
@@ -271,22 +271,20 @@ namespace Live.Tools.Thinking
                 }
             }
             // One seen beyond the ground known so far is measured as the crow flies.
-            var others = dangers.Where(d => !d.Walks).Concat(walkers.Where(w => w.reach.Count == 0).Select(w => w.danger)).ToList();
+            var guns = dangers.Where(d => d.Covers != null).ToList();
+            var others = dangers.Where(d => !d.Walks && d.Covers == null).Concat(walkers.Where(w => w.reach.Count == 0).Select(w => w.danger)).ToList();
             return cell =>
             {
                 fears.TryGetValue(cell, out var fear);
-                return _cells.TryGetValue(cell, out var place) ? fear + others.Sum(d => Fear(d, place)) : fear;
+                return _cells.TryGetValue(cell, out var place)
+                    ? (fear + others.Sum(d => Fear(d, Vector3.Distance(place, d.Center))), guns.Sum(g => Shot(g, place)))
+                    : (fear, 0);
             };
         }
 
-        private static float Fear(Danger danger, Vector3 place)
+        private static float Shot(Danger gun, Vector3 place)
         {
-            var far = Vector3.Distance(place, danger.Center);
-            if (danger.Covers == null)
-            {
-                return Fear(danger, far);
-            }
-            return far < danger.Radius && danger.Covers(place) ? danger.Weight * Step : 0;
+            return Vector3.Distance(place, gun.Center) < gun.Radius && gun.Covers!(place) ? gun.Weight * Step : 0;
         }
 
         private static float Fear(Danger danger, float far)
@@ -413,7 +411,7 @@ namespace Live.Tools.Thinking
             return null;
         }
 
-        private Dictionary<(int, int, int), ((int, int, int)? before, float metres, float walked)> Search(Vector3 from, bool bothHands, Func<(int, int, int), float> fears, (int, int, int)? goal)
+        private Dictionary<(int, int, int), ((int, int, int)? before, float metres, float walked)> Search(Vector3 from, bool bothHands, Func<(int, int, int), (float near, float shot)> fears, (int, int, int)? goal)
         {
             var found = new Dictionary<(int, int, int), ((int, int, int)?, float, float)>();
             var start = Nearest(from, 3);
@@ -422,7 +420,7 @@ namespace Live.Tools.Thinking
                 return found;
             }
             // Who stands in a danger already walks out of it for little; only going deeper in counts in full.
-            var here = fears(start.Value);
+            var here = fears(start.Value).near;
             var over = new Dictionary<(int, int, int), List<((int, int, int) to, float metres)>>();
             foreach (var crossing in _crossings.Where(c => c.Passable(bothHands)))
             {
@@ -478,8 +476,8 @@ namespace Live.Tools.Thinking
 
             float Dread((int, int, int) cell)
             {
-                var fear = fears(cell);
-                return MathF.Max(fear * 0.1f, fear - here);
+                var (near, shot) = fears(cell);
+                return MathF.Max(near * 0.1f, near - here) + shot;
             }
 
             void Reach((int, int, int) cell, (int, int, int) next, float metres)
@@ -513,7 +511,7 @@ namespace Live.Tools.Thinking
         }
 
         /// <summary>Leaves out the corners one can walk past in a straight line over seen, open, safe ground.</summary>
-        private IReadOnlyList<Vector3> Straightened(Vector3 from, List<Vector3> way, Vector3 to, Func<(int, int, int), float> fears)
+        private IReadOnlyList<Vector3> Straightened(Vector3 from, List<Vector3> way, Vector3 to, Func<(int, int, int), (float near, float shot)> fears)
         {
             var corners = new List<Vector3> { from };
             var at = 0;
@@ -538,7 +536,7 @@ namespace Live.Tools.Thinking
             return corners;
         }
 
-        private bool Straight(Vector3 a, Vector3 b, Func<(int, int, int), float> fears)
+        private bool Straight(Vector3 a, Vector3 b, Func<(int, int, int), (float near, float shot)> fears)
         {
             if (MathF.Abs(a.Y - b.Y) > 0.4f || !_open(a, b))
             {
@@ -552,7 +550,7 @@ namespace Live.Tools.Thinking
             for (var i = 1; i < steps; i++)
             {
                 var place = Vector3.Lerp(a, b, i / (float)steps);
-                if (!_cells.ContainsKey(Key(place)) || fears(Key(place)) > 0)
+                if (!_cells.ContainsKey(Key(place)) || fears(Key(place)) != (0, 0))
                 {
                     return false;
                 }

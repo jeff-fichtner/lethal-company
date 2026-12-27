@@ -128,6 +128,9 @@ namespace Live.Tools.Thinking
         // Metres left over that are too few to go on exploring before a big piece is fetched.
         private const float Spare = 70;
 
+        // Behind cover to the shoulders.
+        private static readonly Vector3[] Sides = { Vector3.UnitX * 0.5f, -Vector3.UnitX * 0.5f, Vector3.UnitZ * 0.5f, -Vector3.UnitZ * 0.5f };
+
         // This near to the way walked, one has seen what there is.
         private const float Passed = 7;
 
@@ -337,11 +340,11 @@ namespace Live.Tools.Thinking
         private static Act OutOfFire(Known known, Self self, Thing turret)
         {
             var cover = known.Ground.From(self.Place, self.BothHands, new List<Danger>()).All()
-                .Where(p => !turret.Covers!(p.place))
+                .Where(p => !turret.Covers!(p.place) && Sides.All(s => !turret.Covers(p.place + s)))
                 .OrderBy(p => p.metres)
                 .Select(p => (Vector3?)p.place)
-                .FirstOrDefault();
-            return new Act(Deed.Hide, "a turret aims", turret, cover ?? self.Place);
+                .FirstOrDefault() ?? self.Place;
+            return new Act(Deed.Hide, $"a turret aims, cover {Vector3.Distance(cover, self.Place):0} m away", turret, cover);
         }
 
         public static List<Danger> Dangers(Known known, float now)

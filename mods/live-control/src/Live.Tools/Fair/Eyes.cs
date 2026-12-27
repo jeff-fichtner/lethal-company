@@ -385,7 +385,20 @@ namespace Live.Tools.Fair
 
         private static bool Lies(GrabbableObject item, bool inside)
         {
-            return item.itemProperties.isScrap && !item.isHeld && !item.deactivated && !item.isInShipRoom && item.isInFactory == inside;
+            return (item.itemProperties.isScrap || (inside && (item is FlashlightItem || item is Shovel))) && !item.isHeld && !item.deactivated && !item.isInShipRoom && item.isInFactory == inside;
+        }
+
+        /// <summary>What was in the hands a moment ago and lies on the floor now.</summary>
+        public static void Fell(IEnumerable<GrabbableObject> items)
+        {
+            foreach (var item in items.Where(i => i != null && Lies(i, Here.Me.isInsideFactory)))
+            {
+                Known.Marked(Scrap(item), Time.time);
+                if (item.itemProperties.isScrap)
+                {
+                    Known.Scanned(item.GetInstanceID(), item.scrapValue);
+                }
+            }
         }
 
         private static Thing Scrap(GrabbableObject item)
@@ -510,7 +523,8 @@ namespace Live.Tools.Fair
                 return true;
             }
             return Vector3.Distance(hit.point, Of(to)) < 1.2f
-                && (hit.collider.GetComponentInParent<DoorLock>() != null || hit.collider.GetComponentInParent<EntranceTeleport>() != null || hit.collider.GetComponentInParent<GrabbableObject>() != null || hit.collider.GetComponentInParent<EnemyAI>() != null);
+                && (hit.collider.GetComponentInParent<DoorLock>() != null || hit.collider.GetComponentInParent<EntranceTeleport>() != null || hit.collider.GetComponentInParent<GrabbableObject>() != null || hit.collider.GetComponentInParent<EnemyAI>() != null
+                    || hit.collider.GetComponentInParent<Turret>() != null || hit.collider.GetComponentInParent<Landmine>() != null);
         }
 
         public static Numbers Of(Vector3 v)

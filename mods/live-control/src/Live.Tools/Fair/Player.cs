@@ -34,6 +34,8 @@ namespace Live.Tools.Fair
         private static bool _watched;
         private static int _health;
         private static float _checked;
+        private static List<GrabbableObject> _carried = new List<GrabbableObject>();
+        private static float _held;
         private static string? _reason;
         private static Vector3? _goal;
         private static float _cutChecked;
@@ -57,6 +59,7 @@ namespace Live.Tools.Fair
             Log.Clear();
             _glances = 0;
             _alarms = 0;
+            _carried.Clear();
             _health = Here.Me.health;
             Eyes.Begin();
             if (Here.Me.isInsideFactory)
@@ -102,7 +105,8 @@ namespace Live.Tools.Fair
                 }
                 emptyRounds = Here.Carried.Any(i => i.itemProperties.isScrap) ? 0 : emptyRounds + 1;
                 yield return ToTheShip();
-                entrance = (emptyRounds > 0 || _watched) && doors.Count > 1 ? doors.First(d => d.entranceId != door.entranceId).entranceId : door.entranceId;
+                var more = Eyes.Inside.Of(Sort.Scrap).Any(s => !Eyes.Inside.GivenUp(s.Id));
+                entrance = ((emptyRounds > 0 && !more) || _watched) && doors.Count > 1 ? doors.First(d => d.entranceId != door.entranceId).entranceId : door.entranceId;
                 _watched = false;
             }
             Tell(Here.Me.isPlayerDead ? $"died: {Here.Me.causeOfDeath}" : "the day's work is done");
@@ -172,6 +176,7 @@ namespace Live.Tools.Fair
                     {
                         known.Forget(act.Thing.Id);
                         Tell($"took {piece!.itemProperties.itemName} ({piece.scrapValue})");
+                        yield return Hands.Light(true);
                     }
                     else if (_reason == null)
                     {
@@ -520,6 +525,17 @@ namespace Live.Tools.Fair
             if (Busy && Time.unscaledDeltaTime > 1.5f)
             {
                 Tell($"the game stood still for {Time.unscaledDeltaTime:0.0} s");
+            }
+            if (Busy && Eyes.Open && Here.Alive && Here.Me.isInsideFactory && Time.time > _held + 0.5f)
+            {
+                _held = Time.time;
+                var now = Here.Carried;
+                if (_carried.Count > now.Count + 1 || (_carried.Count > 0 && now.Count == 0))
+                {
+                    Eyes.Fell(_carried.Except(now));
+                    Tell($"dropped {string.Join(", ", _carried.Except(now).Select(i => i.itemProperties.itemName))}");
+                }
+                _carried = now;
             }
             if (!Busy || !Eyes.Open || Here.Me.health == _health)
             {
