@@ -47,6 +47,20 @@ namespace Live.Tools
             };
         }
 
+        [LiveTool("links", "Where the walkable map goes on over a jump, a drop or a ladder: from, to, both ways or one, and how much higher the end is.")]
+        public static object Links(float within = 60)
+        {
+            return Object.FindObjectsByType<OffMeshLink>(FindObjectsSortMode.None)
+                .Where(l => l.activated && l.startTransform != null && l.endTransform != null)
+                .Select(l => (kind: "OffMeshLink", l.name, from: l.startTransform.position, to: l.endTransform.position, both: l.biDirectional, l.area))
+                .Concat(Object.FindObjectsByType<Unity.AI.Navigation.NavMeshLink>(FindObjectsSortMode.None)
+                    .Select(l => (kind: "NavMeshLink", l.name, from: l.transform.TransformPoint(l.startPoint), to: l.transform.TransformPoint(l.endPoint), both: l.bidirectional, l.area)))
+                .Select(l => (link: l, far: Mathf.Min(Vector3.Distance(l.from, Here.Feet), Vector3.Distance(l.to, Here.Feet))))
+                .Where(l => l.far < within)
+                .OrderBy(l => l.far)
+                .Select(l => new { l.link.kind, l.link.name, from = StateTools.Round(l.link.from), to = StateTools.Round(l.link.to), l.link.both, l.link.area, up = l.link.to.y - l.link.from.y });
+        }
+
         [LiveTool("feel_around", "For each direction from the player: how far one can walk before a wall, and how deep the ground drops 1.5 m out.")]
         public static object FeelAround(int directions = 16, float far = 6)
         {

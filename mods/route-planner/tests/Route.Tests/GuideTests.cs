@@ -14,13 +14,17 @@ internal sealed class OpenFloor : IGround
     /// <summary>No way leads between places on different sides of this x inside.</summary>
     public float? WallAt { get; set; }
 
+    /// <summary>From these places outside, only a ladder leads on, which takes a free hand.</summary>
+    public IReadOnlyList<Vector3> LadderOnlyFrom { get; set; } = [];
+
     /// <summary>The player is in the air: no way leads from this place.</summary>
     public Vector3? InTheAir { get; set; }
 
-    public IReadOnlyList<Vector3>? Way(Vector3 from, Vector3 to)
+    public IReadOnlyList<Vector3>? Way(Vector3 from, Vector3 to, bool bothHands)
     {
         var walled = WallAt != null && from.X < WallAt != to.X < WallAt && from.Y < -80;
-        return from.Y > -80 != to.Y > -80 || walled || from == InTheAir ? null : [from, to];
+        var climbs = bothHands && LadderOnlyFrom.Contains(from) && to.Y > -80;
+        return from.Y > -80 != to.Y > -80 || walled || climbs || from == InTheAir ? null : [from, to];
     }
 
     public static Vector3 In(float x, float z = 0)
@@ -36,6 +40,36 @@ public class GuideTests
     private static readonly DoorPair Fire = new(1, new Vector3(0, 0, 60), OpenFloor.In(100));
 
     public static TheoryData<string> Mazes => [.. RecordedMaze.Names];
+
+    private static Scene Aboard(Level level, params Thing[] things)
+    {
+        return new Scene { Me = level.Ship, Aboard = true, Things = things, Hands = 4, FreeHands = 4, SecondsLeft = 400 };
+    }
+
+    [Fact]
+    public void WithAPieceForBothHands_TheCourseLeavesByTheDoorThatNeedsNoLadder()
+    {
+        var level = new Level(Vector3.Zero, [Main, Fire], null, [], []);
+        var bottles = new Thing(1, OpenFloor.In(10), new Piece("Bottles", 48, 0.18f, true));
+        var ground = new OpenFloor { LadderOnlyFrom = [Main.Outside] };
+
+        var course = new Guide.Thinking.Guide(ground, Pace).Update(Aboard(level, bottles), level)!;
+
+        Assert.Equal(1, course.Legs.Single(l => l.To == Stop.WayOut).Door!.Number);
+    }
+
+    [Fact]
+    public void WhereNoDoorLeadsHomeWithBothHandsFull_SuchAPieceIsLeft()
+    {
+        var level = new Level(Vector3.Zero, [Main, Fire], null, [], []);
+        var bottles = new Thing(1, OpenFloor.In(10), new Piece("Bottles", 48, 0.18f, true));
+        var flask = new Thing(2, OpenFloor.In(12), new Piece("Flask", 17, 0.1f, false));
+        var ground = new OpenFloor { LadderOnlyFrom = [Main.Outside, Fire.Outside] };
+
+        var course = new Guide.Thinking.Guide(ground, Pace).Update(Aboard(level, bottles, flask), level)!;
+
+        Assert.Equal([flask], course.Errand.Things);
+    }
 
     [Theory]
     [MemberData(nameof(Mazes))]
@@ -258,7 +292,7 @@ public class GuideTests
         var level = new Level(Vector3.Zero, [Main], null, mine, [OpenFloor.In(10, 4), OpenFloor.In(10, 30)]);
         var ways = new Ways(new OpenFloor(), level);
 
-        var walk = Assert.Single(ways.Find(OpenFloor.In(0), OpenFloor.In(20))!);
+        var walk = Assert.Single(ways.Find(OpenFloor.In(0), OpenFloor.In(20), false)!);
 
         Assert.Equal(0, walk.Exposure);
         Assert.Contains(OpenFloor.In(10, 4), walk.Corners);
@@ -270,7 +304,7 @@ public class GuideTests
         Danger[] mine = [new("mine", OpenFloor.In(10), 1.9f, 10)];
         var ways = new Ways(new OpenFloor(), new Level(Vector3.Zero, [Main], null, mine, []));
 
-        var walk = Assert.Single(ways.Find(OpenFloor.In(0), OpenFloor.In(20))!);
+        var walk = Assert.Single(ways.Find(OpenFloor.In(0), OpenFloor.In(20), false)!);
 
         Assert.Equal(38, walk.Exposure, 2);
     }

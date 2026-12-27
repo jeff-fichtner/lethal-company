@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Live.Protocol;
+using Live.Tools.Thinking;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
@@ -35,7 +36,6 @@ namespace Live.Tools
     internal static class Moves
     {
         private const float CornerReach = 0.45f;
-        private const float HarmlessDrop = 5.5f;
         private const int ClimbTries = 3;
 
         private static readonly FieldInfo DoorIsOpen = typeof(DoorLock).GetField("isDoorOpened", BindingFlags.Instance | BindingFlags.NonPublic)
@@ -515,7 +515,7 @@ namespace Live.Tools
                 return null;
             }
             var up = next.y > me.y;
-            if (!up && me.y - next.y < HarmlessDrop)
+            if (!up && me.y - next.y < Crossing.SafeDrop)
             {
                 // Stepping off is quicker than the ladder and doesn't hurt from here.
                 return null;

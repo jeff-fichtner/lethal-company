@@ -38,8 +38,8 @@ namespace Route.Guide.Thinking
 
         private readonly IGround _ground;
         private readonly Level _level;
-        private readonly Dictionary<(Vector3, Vector3), float> _known = new Dictionary<(Vector3, Vector3), float>();
-        private readonly Dictionary<(Vector3, Vector3), IReadOnlyList<Walk>?> _kept = new Dictionary<(Vector3, Vector3), IReadOnlyList<Walk>?>();
+        private readonly Dictionary<(Vector3, Vector3, bool), float> _known = new Dictionary<(Vector3, Vector3, bool), float>();
+        private readonly Dictionary<(Vector3, Vector3, bool), IReadOnlyList<Walk>?> _kept = new Dictionary<(Vector3, Vector3, bool), IReadOnlyList<Walk>?>();
 
         public Ways(IGround ground, Level level)
         {
@@ -48,49 +48,49 @@ namespace Route.Guide.Thinking
         }
 
         /// <summary>The walks between two places that stay put; remembered, as looking for ways around dangers is slow.</summary>
-        public IReadOnlyList<Walk>? Kept(Vector3 from, Vector3 to)
+        public IReadOnlyList<Walk>? Kept(Vector3 from, Vector3 to, bool bothHands)
         {
-            if (!_kept.TryGetValue((from, to), out var walks))
+            if (!_kept.TryGetValue((from, to, bothHands), out var walks))
             {
-                walks = Find(from, to);
-                _kept[(from, to)] = walks;
+                walks = Find(from, to, bothHands);
+                _kept[(from, to, bothHands)] = walks;
             }
             return walks;
         }
 
         /// <summary>What the way costs, or infinity where none leads; remembered.</summary>
-        public float Known(Vector3 from, Vector3 to)
+        public float Known(Vector3 from, Vector3 to, bool bothHands)
         {
-            if (!_known.TryGetValue((from, to), out var cost))
+            if (!_known.TryGetValue((from, to, bothHands), out var cost))
             {
-                cost = Cost(from, to);
-                _known[(from, to)] = cost;
+                cost = Cost(from, to, bothHands);
+                _known[(from, to, bothHands)] = cost;
             }
             return cost;
         }
 
-        public bool Knows(Vector3 from, Vector3 to)
+        public bool Knows(Vector3 from, Vector3 to, bool bothHands)
         {
-            return _known.ContainsKey((from, to));
+            return _known.ContainsKey((from, to, bothHands));
         }
 
-        public float Cost(Vector3 from, Vector3 to)
+        public float Cost(Vector3 from, Vector3 to, bool bothHands)
         {
-            var direct = Direct(from, to);
+            var direct = Direct(from, to, bothHands);
             if (direct != null)
             {
                 return direct.Cost;
             }
             return Rides()
-                .Select(r => Leg(from, r.on) + LiftRide + Leg(r.off, to))
+                .Select(r => Leg(from, r.on, bothHands) + LiftRide + Leg(r.off, to, bothHands))
                 .DefaultIfEmpty(float.PositiveInfinity)
                 .Min();
         }
 
         /// <summary>The walks that lead there, two of them with the elevator between, or null where no way leads.</summary>
-        public IReadOnlyList<Walk>? Find(Vector3 from, Vector3 to)
+        public IReadOnlyList<Walk>? Find(Vector3 from, Vector3 to, bool bothHands)
         {
-            var direct = Around(from, to);
+            var direct = Around(from, to, bothHands);
             if (direct != null)
             {
                 return new[] { direct };
@@ -98,8 +98,8 @@ namespace Route.Guide.Thinking
             IReadOnlyList<Walk>? best = null;
             foreach (var (on, off) in Rides())
             {
-                var before = Around(from, on);
-                var after = before == null ? null : Around(off, to);
+                var before = Around(from, on, bothHands);
+                var after = before == null ? null : Around(off, to, bothHands);
                 if (after != null && (best == null || before!.Cost + after.Cost < best.Sum(w => w.Cost)))
                 {
                     best = new[] { before!, after };
@@ -117,21 +117,21 @@ namespace Route.Guide.Thinking
             }
         }
 
-        private float Leg(Vector3 from, Vector3 to)
+        private float Leg(Vector3 from, Vector3 to, bool bothHands)
         {
-            return Direct(from, to)?.Cost ?? float.PositiveInfinity;
+            return Direct(from, to, bothHands)?.Cost ?? float.PositiveInfinity;
         }
 
-        private Walk? Direct(Vector3 from, Vector3 to)
+        private Walk? Direct(Vector3 from, Vector3 to, bool bothHands)
         {
-            var corners = _ground.Way(from, to);
+            var corners = _ground.Way(from, to, bothHands);
             return corners == null ? null : new Walk(corners, _level.Dangers);
         }
 
         /// <summary>The direct way, or one through a place that leads around the dangers on it for less.</summary>
-        private Walk? Around(Vector3 from, Vector3 to)
+        private Walk? Around(Vector3 from, Vector3 to, bool bothHands)
         {
-            var best = Direct(from, to);
+            var best = Direct(from, to, bothHands);
             if (best == null || best.Exposure <= 0)
             {
                 return best;
@@ -141,12 +141,12 @@ namespace Route.Guide.Thinking
                 .Take(Detours);
             foreach (var place in near)
             {
-                var first = Direct(from, place);
+                var first = Direct(from, place, bothHands);
                 if (first == null || first.Cost >= best.Cost)
                 {
                     continue;
                 }
-                var second = Direct(place, to);
+                var second = Direct(place, to, bothHands);
                 if (second != null && first.Cost + second.Cost < best.Cost)
                 {
                     best = new Walk(first.Corners.Concat(second.Corners.Skip(1)).ToArray(), _level.Dangers);

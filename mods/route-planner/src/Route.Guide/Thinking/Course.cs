@@ -79,7 +79,8 @@ namespace Route.Guide.Thinking
             }
             // Outside, the hands are empty by the time the errand starts, as the planner takes them to be.
             var weight = scene.Inside || errand.Things.Count == 0 ? scene.Weight : 0;
-            var maker = new Maker(scene.Me, weight, ways, pace);
+            var bothHands = (scene.Inside || errand.Things.Count == 0) && scene.HoldsBothHands;
+            var maker = new Maker(scene.Me, weight, bothHands, ways, pace);
             var inside = scene.Inside;
             if (!inside && errand.Things.Count > 0)
             {
@@ -96,7 +97,7 @@ namespace Route.Guide.Thinking
             if (inside)
             {
                 var exit = level.Doors
-                    .OrderBy(d => ways.Cost(maker.At, d.Inside) + ways.Known(d.Outside, level.Ship))
+                    .OrderBy(d => ways.Cost(maker.At, d.Inside, maker.BothHands) + ways.Known(d.Outside, level.Ship, maker.BothHands))
                     .FirstOrDefault();
                 if (exit == null)
                 {
@@ -115,8 +116,9 @@ namespace Route.Guide.Thinking
             private readonly Pace _pace;
             private float _weight;
 
-            public Maker(Vector3 at, float weight, Ways ways, Pace pace)
+            public Maker(Vector3 at, float weight, bool bothHands, Ways ways, Pace pace)
             {
+                BothHands = bothHands;
                 _ways = ways;
                 _pace = pace;
                 At = at;
@@ -127,6 +129,9 @@ namespace Route.Guide.Thinking
 
             public Vector3 At { get; private set; }
 
+            /// <summary>Whether a piece that takes both hands is carried from here on.</summary>
+            public bool BothHands { get; private set; }
+
             public float Seconds { get; private set; }
 
             public bool Failed { get; private set; }
@@ -134,7 +139,7 @@ namespace Route.Guide.Thinking
             public void Go(Stop to, Vector3 place, Thing? thing = null, DoorPair? door = null)
             {
                 // Only the first walk starts at the player, who moves.
-                var walks = Failed ? null : Legs.Count == 0 ? _ways.Find(At, place) : _ways.Kept(At, place);
+                var walks = Failed ? null : Legs.Count == 0 ? _ways.Find(At, place, BothHands) : _ways.Kept(At, place, BothHands);
                 if (walks == null)
                 {
                     Failed = true;
@@ -153,6 +158,7 @@ namespace Route.Guide.Thinking
             public void Take(Thing thing)
             {
                 _weight += thing.Piece.Weight;
+                BothHands |= thing.Piece.BothHands;
                 Seconds += _pace.SecondsPerPiece;
             }
 

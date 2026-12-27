@@ -52,17 +52,8 @@ namespace Live.Tools
             {
                 return null;
             }
-            var path = new NavMeshPath();
-            if (!NavMesh.CalculatePath(start.Value, end.Value, NavMesh.AllAreas, path) || path.corners.Length == 0)
-            {
-                return null;
-            }
-            var arrives = Vector3.Distance(path.corners[path.corners.Length - 1], end.Value) < 1f;
-            if (path.status != NavMeshPathStatus.PathComplete && !arrives)
-            {
-                return null;
-            }
-            return Measure(path.corners, dangers);
+            var corners = WalkableMap.Way(start.Value, end.Value, Here.Me.twoHanded);
+            return corners == null ? null : Measure(corners.ToArray(), dangers);
         }
 
         /// <summary>The way with the least walking and danger together: the direct one, or one through a place that leads around.</summary>

@@ -9,7 +9,8 @@ namespace Route.Guide.Thinking
     public interface IGround
     {
         /// <summary>The corners of the shortest way, or null where none leads.</summary>
-        IReadOnlyList<Vector3>? Way(Vector3 from, Vector3 to);
+        /// <param name="bothHands">Whether the player carries a piece that takes both hands, which most ladders don't allow.</param>
+        IReadOnlyList<Vector3>? Way(Vector3 from, Vector3 to, bool bothHands);
     }
 
     /// <summary>An entrance: the place in front of it outside, and the one behind it inside.</summary>

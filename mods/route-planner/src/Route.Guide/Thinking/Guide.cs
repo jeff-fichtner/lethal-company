@@ -53,9 +53,9 @@ namespace Route.Guide.Thinking
         public bool Measure(Scene scene, Level level, Func<bool> goOn)
         {
             var ways = On(level);
-            foreach (var (from, to) in Pairs(scene, level))
+            foreach (var (from, to, bothHands) in Pairs(scene, level))
             {
-                if (ways.Knows(from, to))
+                if (ways.Knows(from, to, bothHands))
                 {
                     continue;
                 }
@@ -63,7 +63,7 @@ namespace Route.Guide.Thinking
                 {
                     return false;
                 }
-                ways.Known(from, to);
+                ways.Known(from, to, bothHands);
             }
             return true;
         }
@@ -145,35 +145,38 @@ namespace Route.Guide.Thinking
             return _ways;
         }
 
-        private static IEnumerable<(Vector3 from, Vector3 to)> Pairs(Scene scene, Level level)
+        private static IEnumerable<(Vector3 from, Vector3 to, bool bothHands)> Pairs(Scene scene, Level level)
         {
             foreach (var door in level.Doors)
             {
-                yield return (level.Ship, door.Outside);
-                yield return (door.Outside, level.Ship);
+                yield return (level.Ship, door.Outside, false);
+                yield return (door.Outside, level.Ship, false);
+                yield return (door.Outside, level.Ship, true);
                 foreach (var thing in scene.Things)
                 {
-                    yield return (door.Inside, thing.At);
-                    yield return (thing.At, door.Inside);
+                    yield return (door.Inside, thing.At, false);
+                    yield return (thing.At, door.Inside, thing.Piece.BothHands);
                 }
             }
             foreach (var thing in scene.Things)
             {
                 foreach (var other in scene.Things.Where(o => o != thing))
                 {
-                    yield return (thing.At, other.At);
+                    yield return (thing.At, other.At, false);
                 }
             }
         }
 
         private Errand Choose(Scene scene, Level level, Ways ways)
         {
-            var things = scene.Things;
             var doors = level.Doors;
             if (doors.Count == 0)
             {
                 return new Errand(null, new Thing[0], 0);
             }
+            // A piece that takes both hands is only worth fetching where a way home without most ladders leads.
+            var bothHandsGetHome = doors.Any(d => !float.IsInfinity(ways.Known(d.Outside, level.Ship, true)));
+            var things = scene.Things.Where(t => !t.Piece.BothHands || bothHandsGetHome).ToList();
             // What is carried outside goes aboard first; the day is planned from there.
             var bringsLoad = !scene.Inside && !scene.Aboard && scene.Carrying;
             var between = new float[things.Count, things.Count];
@@ -183,27 +186,27 @@ namespace Route.Guide.Thinking
             {
                 for (var j = 0; j < things.Count; j++)
                 {
-                    between[i, j] = i == j ? 0 : ways.Known(things[i].At, things[j].At);
+                    between[i, j] = i == j ? 0 : ways.Known(things[i].At, things[j].At, false);
                 }
                 for (var d = 0; d < doors.Count; d++)
                 {
-                    doorToPiece[d, i] = ways.Known(doors[d].Inside, things[i].At);
-                    pieceToDoor[i, d] = ways.Known(things[i].At, doors[d].Inside);
+                    doorToPiece[d, i] = ways.Known(doors[d].Inside, things[i].At, false);
+                    pieceToDoor[i, d] = ways.Known(things[i].At, doors[d].Inside, things[i].Piece.BothHands);
                 }
             }
             // The planner counts one way for ship and door; going back can take another.
             var shipToDoor = doors
-                .Select(d => Math.Max(ways.Known(level.Ship, d.Outside), ways.Known(d.Outside, level.Ship)))
+                .Select(d => Math.Max(ways.Known(level.Ship, d.Outside, false), ways.Known(d.Outside, level.Ship, false)))
                 .ToArray();
             var map = new DayMap(things.Select(t => t.Piece).ToList(), between, doorToPiece, pieceToDoor, shipToDoor);
             var secondsToShip = bringsLoad
-                ? (ways.Cost(scene.Me, level.Ship) * (1 + scene.Weight) / _pace.MetresPerSecond) + _pace.SecondsAtShip
+                ? (ways.Cost(scene.Me, level.Ship, scene.HoldsBothHands) * (1 + scene.Weight) / _pace.MetresPerSecond) + _pace.SecondsAtShip
                 : 0;
             var standing = new Standing
             {
                 Inside = scene.Inside,
-                ToPiece = scene.Inside ? things.Select(t => ways.Cost(scene.Me, t.At)).ToArray() : new float[0],
-                ToDoor = bringsLoad ? shipToDoor : doors.Select(d => ways.Cost(scene.Me, scene.Inside ? d.Inside : d.Outside)).ToArray(),
+                ToPiece = scene.Inside ? things.Select(t => ways.Cost(scene.Me, t.At, scene.HoldsBothHands)).ToArray() : new float[0],
+                ToDoor = bringsLoad ? shipToDoor : doors.Select(d => ways.Cost(scene.Me, scene.Inside ? d.Inside : d.Outside, scene.HoldsBothHands)).ToArray(),
                 FreeHands = scene.FreeHands,
                 Carrying = scene.Carrying,
                 HoldsBothHands = scene.HoldsBothHands,

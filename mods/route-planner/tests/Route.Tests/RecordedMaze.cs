@@ -61,7 +61,7 @@ internal sealed class RecordedMaze : IGround
         return new RecordedMaze(JsonSerializer.Deserialize<Record>(File.ReadAllText(file), Web)!);
     }
 
-    public IReadOnlyList<Vector3>? Way(Vector3 from, Vector3 to)
+    public IReadOnlyList<Vector3>? Way(Vector3 from, Vector3 to, bool bothHands)
     {
         Asked++;
         if (from.Y > Underground != to.Y > Underground)

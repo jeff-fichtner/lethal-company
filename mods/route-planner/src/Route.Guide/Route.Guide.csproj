@@ -13,7 +13,7 @@
   <ItemGroup>
     <!-- The planning is the bots' own; measuring ways past dangers is live control's. -->
     <Compile Include="..\Route.Planner\Thinking\*.cs" LinkBase="Planning" />
-    <Compile Include="..\..\..\live-control\src\Live.Tools\Thinking\Way.cs" LinkBase="Planning" />
+    <Compile Include="..\..\..\live-control\src\Live.Tools\Thinking\Way.cs;..\..\..\live-control\src\Live.Tools\Thinking\Crossing.cs;..\..\..\live-control\src\Live.Tools\WalkableMap.cs" LinkBase="Planning" />
   </ItemGroup>
 
   <ItemGroup>
