@@ -152,9 +152,9 @@ namespace Live.Tools.Fair
                     });
                     if (_reason == null && !seenInto)
                     {
-                        yield return LookAround();
+                        // Ticked off before the look: what the look adds is new.
                         known.Ground.Explored(act.Place.Value);
-                        known.Ground.Explored(Eyes.Of(Here.Feet));
+                        yield return LookAround();
                     }
                     break;
                 case Deed.OpenDoor:
@@ -283,11 +283,12 @@ namespace Live.Tools.Fair
         {
             Controls.Stand();
             var yaw = Here.Me.thisPlayerBody.eulerAngles.y;
-            foreach (var turn in new[] { 80f, 160f, 240f, 320f })
+            // Down as well as ahead: stairs lead on below the view.
+            foreach (var (turn, down) in new[] { (0f, 45f), (80f, 15f), (150f, 40f), (220f, 15f), (290f, 40f) })
             {
                 var eye = Here.Me.gameplayCamera.transform.position;
-                Controls.LookAt(eye + (Quaternion.Euler(12, yaw + turn, 0) * Vector3.forward * 5));
-                yield return new WaitForSeconds(0.38f);
+                Controls.LookAt(eye + (Quaternion.Euler(down, yaw + turn, 0) * Vector3.forward * 5));
+                yield return new WaitForSeconds(0.32f);
                 if (!Here.Alive || Explorer.Alarm(Eyes.Known, How(0)) != null)
                 {
                     break;

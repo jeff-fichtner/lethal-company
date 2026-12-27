@@ -24,7 +24,7 @@ namespace Live.Tools.Thinking
         private const int LeastOpening = 3;
 
         // Hidden behind a corner of its own, a spot seen from beside it stays a gap. It counts as explored once stood by.
-        private const float StoodBy = 1.6f;
+        private const float StoodBy = 1.1f;
 
         private static readonly (int x, int z)[] Around = { (1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1) };
 
