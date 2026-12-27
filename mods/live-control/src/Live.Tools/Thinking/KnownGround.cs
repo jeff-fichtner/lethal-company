@@ -14,6 +14,9 @@ namespace Live.Tools.Thinking
         public const float Step = 0.75f;
         private const float Storey = 1f;
 
+        // Farther apart than this, two places stood at one after the other are no step but a fall or a ride.
+        private const float Stride = 2.2f;
+
         // A crossing starts this close to seen ground.
         private const float Beside = 1.6f;
 
@@ -31,6 +34,8 @@ namespace Live.Tools.Thinking
         private readonly Func<Vector3, Vector3, bool> _open;
         private readonly Dictionary<(int x, int y, int z), Vector3> _cells = new Dictionary<(int, int, int), Vector3>();
         private readonly Dictionary<((int, int, int) from, int direction), bool> _steps = new Dictionary<((int, int, int), int), bool>();
+        private readonly Dictionary<(int x, int y, int z), HashSet<(int x, int y, int z)>> _trail = new Dictionary<(int x, int y, int z), HashSet<(int x, int y, int z)>>();
+        private (int x, int y, int z)? _stood;
         private readonly HashSet<(int x, int y, int z)> _done = new HashSet<(int, int, int)>();
         private IReadOnlyList<Crossing> _crossings = new Crossing[0];
 
@@ -49,6 +54,32 @@ namespace Live.Tools.Thinking
             {
                 _cells[key] = place;
             }
+        }
+
+        /// <summary>Where the player stands now. The way it came is a way back, whatever the steps between look like.</summary>
+        public void Stand(Vector3 place)
+        {
+            Add(place);
+            var here = Key(place);
+            if (_stood != null && _stood.Value != here)
+            {
+                var before = _cells[_stood.Value];
+                if (Vector3.Distance(before, place) < Stride && MathF.Abs(before.Y - place.Y) < Storey)
+                {
+                    Link(_stood.Value, here);
+                    Link(here, _stood.Value);
+                }
+            }
+            _stood = here;
+        }
+
+        private void Link((int x, int y, int z) from, (int x, int y, int z) to)
+        {
+            if (!_trail.TryGetValue(from, out var links))
+            {
+                _trail[from] = links = new HashSet<(int x, int y, int z)>();
+            }
+            links.Add(to);
         }
 
         public bool Has(Vector3 place)
@@ -239,6 +270,13 @@ namespace Live.Tools.Thinking
                     if (next != null && !found.ContainsKey(next.Value) && Free(cell, i, _cells[next.Value]))
                     {
                         Reach(cell, next.Value, metres + Vector3.Distance(_cells[cell], _cells[next.Value]) + Fear(_cells[next.Value], dangers));
+                    }
+                }
+                if (_trail.TryGetValue(cell, out var trail))
+                {
+                    foreach (var next in trail.Where(t => !found.ContainsKey(t)))
+                    {
+                        Reach(cell, next, metres + Vector3.Distance(_cells[cell], _cells[next]) + Fear(_cells[next], dangers));
                     }
                 }
                 if (over.TryGetValue(cell, out var across))

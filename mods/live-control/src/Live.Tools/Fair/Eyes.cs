@@ -57,6 +57,9 @@ namespace Live.Tools.Fair
         private static Light[] _lights = new Light[0];
         private static List<(string kind, Vector3 at, int id)> _traps = new List<(string, Vector3, int)>();
 
+        /// <summary>In the elevator's cabin: the ground moves, and is no way.</summary>
+        public static bool Riding { get; set; }
+
         /// <summary>A fair day is on: ways and dangers come from what is known.</summary>
         public static bool Open => _inside != null;
 
@@ -73,6 +76,7 @@ namespace Live.Tools.Fair
             _inside = new Known(Steps);
             _outside = new Known(Steps);
             _read = 0;
+            Riding = false;
         }
 
         public static void End()
@@ -189,9 +193,9 @@ namespace Live.Tools.Fair
         private static void LookAtTheGround(Known known, Transform camera)
         {
             // Beside the walkable map one stands, but no way starts there.
-            if (NavMesh.SamplePosition(Here.Feet, out var under, 1.5f, Ground))
+            if (!Riding && Here.Me.thisController.isGrounded && NavMesh.SamplePosition(Here.Feet, out var under, 1.5f, Ground))
             {
-                known.Ground.Add(Of(under.position));
+                known.Ground.Stand(Of(under.position));
             }
             var view = Here.Me.gameplayCamera;
             for (var i = 0; i < Rays; i++)

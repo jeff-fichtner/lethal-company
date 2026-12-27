@@ -60,8 +60,7 @@ for (let day = 1; day <= Number(most) && !fs.existsSync(path.join(folder, "stop"
       await type(list.map((what) => `${what} 1; confirm`).join("; "));
     }
     tell(`-- day ${before.daysPlayed + 1}: ${moon} (${weather}), ${before.daysLeft} days left, bought ${list.join(" and ") || "nothing"}`);
-    const spent = before.credits - (await run()).credits;
-    const end = await playDay({ moon, folder: path.join(folder, `day-${day}`), fetch: spent > 0, tell });
+    const end = await playDay({ moon, folder: path.join(folder, `day-${day}`), fetch: list.length > 0, tell });
     tell(`   ${end.alive ? "alive" : "died"} on ${end.moon}, aboard ${end.startedWith} -> ${end.ship.value}`);
   }
   const after = await run();

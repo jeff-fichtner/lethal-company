@@ -245,6 +245,7 @@ namespace Live.Tools.Fair
                     if (act.Deed == Deed.StandStill)
                     {
                         known.Ground.LookAgain();
+                        known.Ground.Changed();
                         yield return LookAround();
                     }
                     break;
@@ -311,10 +312,12 @@ namespace Live.Tools.Fair
                 Eyes.Known.GiveUp(act.Thing.Id);
                 yield break;
             }
+            Eyes.Riding = true;
             yield return new WaitForSeconds(0.5f);
             yield return Moves.Use(button, () => lift.Moves, end, 6);
             yield return Standing(() => lift.Moves, 40);
             yield return new WaitForSeconds(1.5f);
+            Eyes.Riding = false;
             // Where it came from is worked through: the elevator leads nowhere new any more.
             Eyes.Known.GiveUp(act.Thing.Id);
             Eyes.Known.Ground.Changed();
