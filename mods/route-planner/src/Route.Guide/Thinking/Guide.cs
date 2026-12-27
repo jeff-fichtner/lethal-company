@@ -174,9 +174,8 @@ namespace Route.Guide.Thinking
             {
                 return new Errand(null, new Thing[0], 0);
             }
-            // A piece that takes both hands is only worth fetching where a way home without most ladders leads.
-            var bothHandsGetHome = doors.Any(d => !float.IsInfinity(ways.Known(d.Outside, level.Ship, true)));
-            var things = scene.Things.Where(t => !t.Piece.BothHands || bothHandsGetHome).ToList();
+            // A piece that takes both hands is only worth fetching where a way home without most ladders leads from it.
+            var things = scene.Things.Where(t => !t.Piece.BothHands || doors.Any(d => GetsHome(t, d))).ToList();
             // What is carried outside goes aboard first; the day is planned from there.
             var bringsLoad = !scene.Inside && !scene.Aboard && scene.Carrying;
             var between = new float[things.Count, things.Count];
@@ -191,7 +190,9 @@ namespace Route.Guide.Thinking
                 for (var d = 0; d < doors.Count; d++)
                 {
                     doorToPiece[d, i] = ways.Known(doors[d].Inside, things[i].At, false);
-                    pieceToDoor[i, d] = ways.Known(things[i].At, doors[d].Inside, things[i].Piece.BothHands);
+                    pieceToDoor[i, d] = !things[i].Piece.BothHands || GetsHome(things[i], doors[d])
+                        ? ways.Known(things[i].At, doors[d].Inside, things[i].Piece.BothHands)
+                        : float.PositiveInfinity;
                 }
             }
             // The planner counts one way for ship and door; going back can take another.
@@ -228,6 +229,11 @@ namespace Route.Guide.Thinking
                 return new Errand(null, new Thing[0], day.Value);
             }
             return new Errand(trip.Door == null ? null : doors[trip.Door.Value], trip.Pieces.Select(i => things[i]).ToList(), day.Value);
+
+            bool GetsHome(Thing thing, DoorPair door)
+            {
+                return !float.IsInfinity(ways.Known(thing.At, door.Inside, true)) && !float.IsInfinity(ways.Known(door.Outside, level.Ship, true));
+            }
         }
     }
 }

@@ -33,6 +33,11 @@ namespace Live.Host
                 .GetFiles("Live.Tools*.dll")
                 .OrderByDescending(f => f.LastWriteTimeUtc)
                 .FirstOrDefault() ?? throw new FileNotFoundException($"There are no tools in {_folder}. publish.ps1 puts them there.");
+            if (_tools != null && Path.GetFileNameWithoutExtension(file.Name) == Loaded)
+            {
+                // The runtime gives the same library back, whose parts were just put away.
+                return new JObject { ["loaded"] = Loaded, ["tools"] = _tools.Count, ["note"] = "This is the newest build, and it was loaded already" };
+            }
             var symbols = Path.ChangeExtension(file.FullName, ".pdb");
             var assembly = File.Exists(symbols)
                 ? Assembly.Load(File.ReadAllBytes(file.FullName), File.ReadAllBytes(symbols))

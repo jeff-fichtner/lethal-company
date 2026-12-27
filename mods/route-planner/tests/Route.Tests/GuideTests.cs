@@ -71,6 +71,19 @@ public class GuideTests
         Assert.Equal([flask], course.Errand.Things);
     }
 
+    [Fact]
+    public void WhereTheDoorThatLeadsHomeCantBeReachedFromThePiece_ItIsLeft()
+    {
+        var level = new Level(Vector3.Zero, [Main, Fire], null, [], []);
+        var bottles = new Thing(1, OpenFloor.In(10), new Piece("Bottles", 48, 0.18f, true));
+        var flask = new Thing(2, OpenFloor.In(12), new Piece("Flask", 17, 0.1f, false));
+        var ground = new OpenFloor { LadderOnlyFrom = [Main.Outside], WallAt = 50 };
+
+        var course = new Guide.Thinking.Guide(ground, Pace).Update(Aboard(level, bottles, flask), level)!;
+
+        Assert.Equal([flask], course.Errand.Things);
+    }
+
     [Theory]
     [MemberData(nameof(Mazes))]
     public void InARecordedMaze_TheCourseLeadsFromThePlayerThroughEveryStopToTheShip(string name)

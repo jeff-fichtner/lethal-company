@@ -1,7 +1,7 @@
 # Starts the bot's game: a copy of the installed game that can send nothing out, with the bot's own mods and saves, in a
 # window that doesn't take the keyboard. Refuses when that isn't proven, when the player has a game open, or when less
-# than 4 GB of memory would stay free. Waits until its live control answers. With -Show, the window comes to the front for a person to play; with
-# -Check, everything is looked at and nothing started.
+# than 4 GB of memory would stay free. Waits until its live control answers. With -Show, the window comes to the front
+# for a person to play. With -Check, the copy is looked at and nothing started, however little memory is free.
 param([switch]$Show, [switch]$Check)
 $ErrorActionPreference = 'Stop'
 . $PSScriptRoot/../../read-env.ps1

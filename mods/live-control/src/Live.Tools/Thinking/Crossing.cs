@@ -15,13 +15,21 @@ namespace Live.Tools.Thinking
         /// <summary>How deep a person falls unhurt. The game takes health from 38 m/s on, which is a drop of 18 m.</summary>
         public const float SafeDrop = 15f;
 
-        public Crossing(Vector3 from, Vector3 to, bool ladder = false, bool ladderWithFullHands = false, bool tight = false)
+        // The game's jump in m/s and its pull in m/s².
+        private const float JumpSpeed = 13f;
+        private const float Pull = 38f;
+
+        // A walk, not a run: a loaded player is slow, and a miss over a pit is deadly.
+        private const float WalkSpeed = 3.7f;
+
+        public Crossing(Vector3 from, Vector3 to, bool ladder = false, bool ladderWithFullHands = false, bool tight = false, float gap = 0)
         {
             From = from;
             To = to;
             Ladder = ladder;
             LadderWithFullHands = ladderWithFullHands;
             Tight = tight;
+            Gap = gap;
         }
 
         public Vector3 From { get; }
@@ -36,6 +44,9 @@ namespace Live.Tools.Thinking
         /// <summary>Only small monsters fit through.</summary>
         public bool Tight { get; }
 
+        /// <summary>The widest stretch between the ends with no ground under it, as over a pit.</summary>
+        public float Gap { get; }
+
         public bool Passable(bool bothHands)
         {
             if (Tight)
@@ -43,7 +54,14 @@ namespace Live.Tools.Thinking
                 return false;
             }
             var up = To.Y - From.Y;
-            return (up <= Leap && up >= -SafeDrop) || (Ladder && (LadderWithFullHands || !bothHands));
+            return (up <= Leap && up >= -SafeDrop && Gap <= Reach(up)) || (Ladder && (LadderWithFullHands || !bothHands));
+        }
+
+        /// <summary>How far a person gets with a jump at a walk that ends so much higher, or lower.</summary>
+        private static float Reach(float up)
+        {
+            var seconds = (JumpSpeed + (float)Math.Sqrt(Math.Max(0, (JumpSpeed * JumpSpeed) - (2 * Pull * up)))) / Pull;
+            return WalkSpeed * seconds;
         }
 
         /// <summary>Whether a way goes from one corner to the next by this crossing.</summary>

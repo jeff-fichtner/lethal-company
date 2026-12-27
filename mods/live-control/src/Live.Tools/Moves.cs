@@ -167,6 +167,10 @@ namespace Live.Tools
                     planned = -100;
                     continue;
                 }
+                if (GapAhead(me, next))
+                {
+                    yield return Jump();
+                }
                 Controls.LookAhead();
                 Controls.WalkTowards(next);
                 Pace(Vector3.Distance(me, goal));
@@ -203,7 +207,8 @@ namespace Live.Tools
                         }
                         else
                         {
-                            Controls.Press(Key.Space);
+                            yield return Jump();
+                            ducked = Time.time;
                         }
                         planned = -100;
                     }
@@ -332,7 +337,7 @@ namespace Live.Tools
                     yield break;
                 }
                 var aim = new Outcome();
-                yield return Aim(c => c != null && c.GetComponent<GrabbableObject>() == item, PlacesOn(item.GetComponents<Collider>()), aim);
+                yield return Aim(c => c != null && c.GetComponent<GrabbableObject>() == item, InSight(item.GetComponents<Collider>()).Concat(PlacesOn(item.GetComponents<Collider>())), aim);
                 if (aim.Ok)
                 {
                     Controls.Press(Key.E);
@@ -357,8 +362,9 @@ namespace Live.Tools
                     yield return WalkTo(spot.Value, 0.4f, new Outcome(), stop);
                 }
             }
+            var covers = Covers(item);
             Controls.LookAhead();
-            end.Failed("it couldn't be picked up");
+            end.Failed(covers == null ? "it couldn't be picked up" : $"the {covers.itemProperties.itemName} lies in front of it: take that away first");
         }
 
         /// <summary>The number the game gives its slot for a tool, which the mouse wheel doesn't reach.</summary>
@@ -459,6 +465,19 @@ namespace Live.Tools
         }
 
         /// <summary>Whether one gets on only ducked: something hangs at the height of the head here or a step ahead.</summary>
+        /// <summary>Whether the ground ends right ahead on a way that goes on at the other side, not down.</summary>
+        private static bool GapAhead(Vector3 me, Vector3 next)
+        {
+            var ahead = next - me;
+            var below = -ahead.y;
+            ahead.y = 0;
+            if (!Here.Me.thisController.isGrounded || below > 1.5f || ahead.magnitude < 1f)
+            {
+                return false;
+            }
+            return !Physics.Raycast(me + (ahead.normalized * 0.6f) + (Vector3.up * 0.5f), Vector3.down, 2.5f, Here.Round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+        }
+
         private static bool LowAhead(Vector3 me, Vector3 next)
         {
             var ahead = next - me;
@@ -499,6 +518,40 @@ namespace Live.Tools
 
         /// <summary>The layers the game's own reach looks at.</summary>
         private const int InteractableMask = 1073742656;
+
+        /// <summary>The other item in reach that a look at this one meets first, if any.</summary>
+        private static GrabbableObject? Covers(GrabbableObject item)
+        {
+            var eye = Here.Me.gameplayCamera.transform.position;
+            return Physics.Raycast(eye, item.transform.position - eye, out var hit, Here.Me.grabDistance, InteractableMask)
+                && hit.collider.TryGetComponent<GrabbableObject>(out var met) && met != item ? met : null;
+        }
+
+        /// <summary>The place on a thing that shows best where other things cover part of it, or none.</summary>
+        private static IEnumerable<Vector3> InSight(IEnumerable<Collider> colliders)
+        {
+            const int Across = 6;
+            var eye = Here.Me.gameplayCamera.transform.position;
+            foreach (var collider in colliders.Where(c => c.enabled))
+            {
+                var box = collider.bounds;
+                var seen = new List<Vector3>();
+                for (var i = 0; i < Across * Across * Across; i++)
+                {
+                    var part = new Vector3(i % Across, i / Across % Across, i / (Across * Across)) / (Across - 1);
+                    var place = box.min + Vector3.Scale(box.size, part);
+                    if (Physics.Raycast(eye, place - eye, out var hit, Here.Me.grabDistance, InteractableMask) && hit.collider == collider)
+                    {
+                        seen.Add(hit.point);
+                    }
+                }
+                if (seen.Count > 0)
+                {
+                    // The one amid the others: at an edge the look slips off.
+                    yield return seen.OrderBy(p => seen.Sum(q => Vector3.Distance(p, q))).First();
+                }
+            }
+        }
 
         private static IEnumerable<Vector3> PlacesOn(IEnumerable<Collider> colliders)
         {
@@ -590,13 +643,24 @@ namespace Live.Tools
                 .FirstOrDefault();
         }
 
+        /// <summary>Presses the jump key; the game takes it from somebody who stands only.</summary>
+        private static IEnumerator Jump()
+        {
+            if (Here.Me.isCrouching)
+            {
+                Controls.Press(Key.LeftCtrl);
+                yield return new WaitForSeconds(0.3f);
+            }
+            Controls.Press(Key.Space);
+        }
+
         /// <summary>Jumps onto a ledge, for a player whose hands are too full for its ladder.</summary>
         private static IEnumerator JumpUp(Vector3 ledge)
         {
             Controls.LookAhead();
             Controls.WalkTowards(ledge);
             yield return new WaitForSeconds(0.1f);
-            Controls.Press(Key.Space);
+            yield return Jump();
             var until = Time.time + 1.2f;
             while (Time.time < until && Flat(Here.Feet, ledge) > 0.3f)
             {
@@ -617,6 +681,11 @@ namespace Live.Tools
                     // From above, a ladder begins under the edge, out of reach for somebody who stands.
                     Controls.Press(Key.LeftCtrl);
                     yield return new WaitForSeconds(0.6f);
+                }
+                if (up)
+                {
+                    // From further off, the edge above is in the way and the game refuses.
+                    yield return WalkStraight(WalkableMap.InFrontOf(ladder, 0.8f), 0.3f, new Outcome(), 1.5f);
                 }
                 // Getting on takes a moment, and another E meanwhile lets go again.
                 yield return Use(ladder, () => ladder.usingLadder, new Outcome(), 4);

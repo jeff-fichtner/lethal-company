@@ -14,13 +14,29 @@ namespace Live.Tools
         // Crossings open and close with doors and hazards, seldom.
         private const float ReadsEvery = 2f;
         private const string SmallSpace = "SmallSpace";
+        private const string Climb = "Climb";
 
-        // The other kinds are ground too: the ship's floor is of the same kind as the ladder to it.
-        private static readonly string[] OnlyCrossings = { "Jump", "Climb" };
+        // The facility lies some 200 m under the moon's ground, and no crossing joins the two.
+        private const float OneSide = 80f;
+
+        // From here, in front of a ladder, a jump clears the edge above it.
+        private const float RunUp = 1.75f;
+
+        // What lies between two crossings seldom changes. Each stretch is looked at again at a time of its own.
+        private const float Remembered = 10f;
+
+        // No ground for a person: the first two are crossings only, the third is where only small monsters fit. The other
+        // kinds are ground too: the ship's floor is of the same kind as the ladder to it.
+        private static readonly string[] NoGround = { "Jump", Climb, SmallSpace };
 
         private static readonly NavMeshPath Path = new NavMeshPath();
         private static List<(Crossing crossing, int kind)> _crossings = new List<(Crossing, int)>();
+        private static readonly Dictionary<(Numbers from, Numbers to, bool bothHands), (float until, IReadOnlyList<Numbers>? way)> Stretches =
+            new Dictionary<(Numbers, Numbers, bool), (float, IReadOnlyList<Numbers>?)>();
         private static float _read = float.NegativeInfinity;
+
+        // Not Unity's, which the game draws from.
+        private static readonly System.Random Dice = new System.Random();
 
         /// <summary>The corners of the shortest way between two places on the map, or null where a person can't get there.</summary>
         /// <param name="bothHands">Whether the player carries a piece that takes both hands: most ladders are closed then.</param>
@@ -32,20 +48,58 @@ namespace Live.Tools
                 return null;
             }
             var all = All();
-            var barred = all.Where(c => !c.crossing.Passable(bothHands)).Select(c => c.crossing).ToList();
-            if (Crossings.Leads(corners, barred))
+            var barred = all.Where(c => !c.crossing.Passable(bothHands)).ToList();
+            if (Barred(corners) == null)
             {
                 return corners.Select(Of).ToArray();
             }
-            // Without the kinds that are crossings only; the open ones among them are taken one by one.
-            var kinds = OnlyCrossings.Select(NavMesh.GetAreaFromName).Where(k => k >= 0).Aggregate(NavMesh.AllAreas, (mask, kind) => mask & ~(1 << kind));
-            var open = all.Where(c => c.crossing.Passable(bothHands) && (kinds & (1 << c.kind)) == 0).Select(c => c.crossing).ToList();
+            // The open crossings of the kinds that are no ground are taken one by one.
+            var kinds = NoGround.Select(NavMesh.GetAreaFromName).Where(k => k >= 0).Aggregate(NavMesh.AllAreas, (mask, kind) => mask & ~(1 << kind));
+            var open = all.Where(c => c.crossing.Passable(bothHands) && (kinds & (1 << c.kind)) == 0 && Mathf.Abs(c.crossing.From.Y - start.y) < OneSide).Select(c => c.crossing).ToList();
             return Crossings.Shortest(Of(start), Of(end), open, Walk)?.Select(Of).ToArray();
 
             IReadOnlyList<Numbers>? Walk(Numbers from, Numbers to)
             {
-                var way = Calculate(Of(from), Of(to), kinds);
-                return way != null && Crossings.Leads(way, barred) ? way : null;
+                if (from == Of(start))
+                {
+                    return Look(from, to);
+                }
+                var stretch = (from, to, bothHands);
+                if (!Stretches.TryGetValue(stretch, out var known) || Time.realtimeSinceStartup > known.until)
+                {
+                    known = (Time.realtimeSinceStartup + (Remembered * (1 + (float)Dice.NextDouble())), Look(from, to));
+                    Stretches[stretch] = known;
+                }
+                return known.way;
+            }
+
+            IReadOnlyList<Numbers>? Look(Numbers from, Numbers to)
+            {
+                var walked = kinds;
+                while (true)
+                {
+                    var way = Calculate(Of(from), Of(to), walked);
+                    var across = way == null ? null : Barred(way);
+                    if (across == null)
+                    {
+                        return way;
+                    }
+                    // Another way, without the kind of ground this crossing counts as.
+                    walked &= ~(1 << across.Value);
+                }
+            }
+
+            // The kind of a crossing on the way that is closed to a person.
+            int? Barred(IReadOnlyList<Numbers> way)
+            {
+                foreach (var (crossing, kind) in barred)
+                {
+                    if (!Crossings.Leads(way, new[] { crossing }))
+                    {
+                        return kind;
+                    }
+                }
+                return null;
             }
         }
 
@@ -76,27 +130,84 @@ namespace Live.Tools
                 .Where(t => t.isLadder && t.interactable && t.bottomOfLadderPosition != null && t.topOfLadderPosition != null)
                 .ToList();
             var small = NavMesh.GetAreaFromName(SmallSpace);
-            _crossings = Object.FindObjectsByType<OffMeshLink>(FindObjectsSortMode.None)
+            var linked = new HashSet<InteractTrigger>();
+            var crossings = Object.FindObjectsByType<OffMeshLink>(FindObjectsSortMode.None)
                 .Where(l => l.activated && l.startTransform != null && l.endTransform != null)
                 .SelectMany(l =>
                 {
                     var from = Grounded(l.startTransform.position);
                     var to = Grounded(l.endTransform.position);
                     var ladder = Ladder(ladders, from, to);
+                    if (ladder != null)
+                    {
+                        linked.Add(ladder);
+                    }
                     var there = Made(from, to, ladder, l.area == small);
                     var back = Made(to, from, ladder, l.area == small);
-                    return l.biDirectional ? new[] { (there, l.area), (back, l.area) } : new[] { (there, l.area) };
+                    return l.biDirectional ? new (Crossing crossing, int kind)[] { (there, l.area), (back, l.area) } : new (Crossing crossing, int kind)[] { (there, l.area) };
                 })
                 .ToList();
+            // The map leaves some ladders out: the ship's rear one stands on every moon and is linked on few.
+            var climb = NavMesh.GetAreaFromName(Climb);
+            foreach (var ladder in ladders)
+            {
+                var low = Grounded(ladder.bottomOfLadderPosition.position);
+                var high = Grounded(ladder.topOfLadderPosition.position);
+                if (!linked.Contains(ladder))
+                {
+                    crossings.Add((Made(low, high, ladder, false), climb));
+                    crossings.Add((Made(high, low, ladder, false), climb));
+                }
+                // A short one can be jumped instead, with both hands full.
+                var jump = Made(Grounded(InFrontOf(ladder, RunUp)), high, null, false);
+                if (jump.Passable(bothHands: true))
+                {
+                    crossings.Add((jump, climb));
+                }
+            }
+            if (!crossings.Select(c => c.crossing).SequenceEqual(_crossings.Select(c => c.crossing)))
+            {
+                Stretches.Clear();
+            }
+            _crossings = crossings;
             return _crossings;
+        }
+
+        /// <summary>A place so far from the ladder's foot, on the side one climbs it from.</summary>
+        public static Vector3 InFrontOf(InteractTrigger ladder, float metres)
+        {
+            var foot = ladder.bottomOfLadderPosition.position;
+            var away = foot - ladder.topOfLadderPosition.position;
+            away.y = 0;
+            return foot + (away.normalized * metres);
         }
 
         private static Crossing Made(Vector3 from, Vector3 to, InteractTrigger? ladder, bool tight)
         {
-            return new Crossing(Of(from), Of(to), ladder != null, ladder != null && WithBothHandsFull(ladder), tight);
+            return new Crossing(Of(from), Of(to), ladder != null, ladder != null && WithBothHandsFull(ladder), tight, Gap(from, to));
         }
 
-        /// <summary>Whether the game lets a player use the ladder who carries a piece that takes both hands. It asks for both of these.</summary>
+        /// <summary>The widest stretch between two places with no ground under it.</summary>
+        private static float Gap(Vector3 from, Vector3 to)
+        {
+            const float Step = 0.25f;
+            var ahead = new Vector3(to.x - from.x, 0, to.z - from.z);
+            var high = Mathf.Max(from.y, to.y) + 1f;
+            var deep = high - Mathf.Min(from.y, to.y) + 1.5f;
+            var steps = Mathf.CeilToInt(ahead.magnitude / Step);
+            var run = 0;
+            var widest = 0;
+            for (var i = 1; i < steps; i++)
+            {
+                var above = new Vector3(from.x, high, from.z) + (ahead * i / steps);
+                var ground = Physics.Raycast(above, Vector3.down, deep, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+                run = ground ? 0 : run + 1;
+                widest = Mathf.Max(widest, run);
+            }
+            return widest * Step;
+        }
+
+        /// <summary>Whether the game lets a player use the ladder who carries a piece that takes both hands. For a press of E it asks for both of these.</summary>
         public static bool WithBothHandsFull(InteractTrigger ladder)
         {
             return ladder.twoHandedItemAllowed && !ladder.specialCharacterAnimation;

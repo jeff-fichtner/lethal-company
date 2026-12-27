@@ -23,6 +23,18 @@ public class CrossingTests
         Assert.Equal(passable, new Crossing(Below, new Vector3(1, up, 0), ladder).Passable(bothHands));
     }
 
+    [Theory]
+    [InlineData(2f, 0f, true)]
+    [InlineData(5.5f, 0f, false)]
+    [InlineData(3f, 0f, false)]
+    [InlineData(3f, -3.5f, true)]
+    [InlineData(1f, 2.2f, true)]
+    [InlineData(2f, 2.2f, false)]
+    public void APersonJumpsAGap_OnlyAsWideAsAWalkCarriesThem(float gap, float up, bool passable)
+    {
+        Assert.Equal(passable, new Crossing(Below, new Vector3(gap + 1, up, 0), gap: gap).Passable(bothHands: false));
+    }
+
     [Fact]
     public void ALadderThatTakesFullHands_IsOpenToThem()
     {

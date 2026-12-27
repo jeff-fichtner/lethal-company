@@ -87,7 +87,7 @@ namespace Live.Host
                 if (owner == own || (front == IntPtr.Zero && Refused != refused))
                 {
                     // The desktop, where the window that had the keyboard is gone.
-                    if (SetForegroundWindow(IsWindow(_front) && !IsIconic(_front) ? _front : GetShellWindow()))
+                    if (SetForegroundWindow(IsWindowVisible(_front) && !IsIconic(_front) ? _front : GetShellWindow()))
                     {
                         GaveBack++;
                     }
@@ -124,7 +124,7 @@ namespace Live.Host
         private static extern IntPtr GetShellWindow();
 
         [DllImport("user32")]
-        private static extern bool IsWindow(IntPtr window);
+        private static extern bool IsWindowVisible(IntPtr window);
 
         [DllImport("user32")]
         private static extern bool IsIconic(IntPtr window);

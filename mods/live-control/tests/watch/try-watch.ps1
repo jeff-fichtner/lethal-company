@@ -15,7 +15,7 @@ Start-Sleep 5
 Start-Sleep 20
 '@ | Set-Content (Join-Path $folder 'load.ps1')
 
-# A small window of 25 seconds.
+# A small window of 25 seconds, and one that answers nobody after 3.
 @'
 Add-Type -AssemblyName System.Windows.Forms
 $form = [Windows.Forms.Form]@{ Text = 'Stands in for the game'; Width = 300; Height = 120 }
@@ -24,6 +24,8 @@ $timer.Add_Tick({ $form.Close() })
 $timer.Start()
 [Windows.Forms.Application]::Run($form)
 '@ | Set-Content (Join-Path $folder 'window.ps1')
+(Get-Content (Join-Path $folder 'window.ps1') -Raw).Replace('23000', '3000').Replace('$form.Close()', '$until = (Get-Date).AddSeconds(20); while ((Get-Date) -lt $until) { }; $form.Close()') |
+    Set-Content (Join-Path $folder 'hung.ps1')
 
 $closed = 'closed the game: '
 $cases = @(
@@ -38,9 +40,10 @@ $cases = @(
     @{ name = 'blind'; closes = $true; says = $closed + 'it can''t be watched: no answer' }
     @{ name = 'watch killed'; closes = $true; says = 'watching process' }
     @{ name = 'window'; closes = $false; says = 'the window is kept behind the others' }
+    @{ name = 'hung'; closes = $true; says = $closed + 'the player has Trial open' }
 )
-# The real watch beside one changed look: a player's game is open, or a look that always fails.
-$changed = @{ player = "function Get-PlayersGame { 'Trial' }"; blind = "function Get-WayOut { throw 'no answer' }" }
+# The real watch beside one changed look: a player's game is open, or opens after 9 seconds, or a look that always fails.
+$changed = @{ hung = "function Get-PlayersGame { if (((Get-Date) - `$game.StartTime).TotalSeconds -gt 9) { 'Trial' } }"; player = "function Get-PlayersGame { 'Trial' }"; blind = "function Get-WayOut { throw 'no answer' }" }
 $looks = Get-Content (Join-Path $PSScriptRoot '../../game-watch.ps1') -Raw
 foreach ($name in $changed.Keys)
 {
@@ -59,9 +62,9 @@ try
         {
             Start-Process pwsh -ArgumentList '-NoProfile', '-File', "`"$(Join-Path $folder 'load.ps1')`"" -WindowStyle Hidden -PassThru
         }
-        elseif ($does -eq 'window')
+        elseif ($does -in 'window', 'hung')
         {
-            Start-Process pwsh -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $folder 'window.ps1')`"" -PassThru
+            Start-Process pwsh -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $folder "$does.ps1")`"" -PassThru
         }
         else
         {
