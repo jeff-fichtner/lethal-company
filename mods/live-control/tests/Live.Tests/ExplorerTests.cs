@@ -1,0 +1,91 @@
+using System.Numerics;
+using Live.Tools.Thinking;
+
+namespace Live.Tests;
+
+public class ExplorerTests
+{
+    [Fact]
+    public void PieceInSight_IsTaken()
+    {
+        var act = Explorer.Next(Facility(KnownTests.Piece(1, 3, 3)), new Self());
+        Assert.Equal((Deed.Take, 1), (act.Deed, act.Thing!.Id));
+    }
+
+    [Fact]
+    public void WithoutAPiece_TheOpeningIsNext()
+    {
+        Assert.Equal(Deed.Explore, Explorer.Next(Facility(), new Self()).Deed);
+    }
+
+    [Fact]
+    public void FullHands_GoOut()
+    {
+        Assert.Equal(Deed.GoOut, Explorer.Next(Facility(KnownTests.Piece(1, 3, 3)), new Self { FreeSlots = 0 }).Deed);
+    }
+
+    [Fact]
+    public void LateInTheDay_GoesOut()
+    {
+        Assert.Equal(Deed.GoOut, Explorer.Next(Facility(KnownTests.Piece(1, 3, 3)), new Self { DayPart = 0.6f }).Deed);
+    }
+
+    [Fact]
+    public void PieceForBothHands_WaitsUntilNothingElseIsLeft()
+    {
+        var big = KnownTests.Piece(1, 1, 1);
+        big.TwoHanded = true;
+        Assert.Equal(Deed.Explore, Explorer.Next(Facility(big), new Self()).Deed);
+        Assert.Equal(2, Explorer.Next(Facility(big, KnownTests.Piece(2, 4, 4)), new Self()).Thing!.Id);
+    }
+
+    [Fact]
+    public void PieceBesideAHoardingBug_IsLeft()
+    {
+        var bug = new Thing(5, Sort.Monster, "Hoarding bug", new Vector3(4, 0, 4), 25);
+        Assert.NotEqual(Deed.Take, Explorer.Next(Facility(KnownTests.Piece(1, 3, 3), bug), new Self()).Deed);
+    }
+
+    [Theory]
+    [InlineData("Crawler", 0, Deed.GoOut)]
+    [InlineData("Spring", 0, Deed.Stare)]
+    [InlineData("Flowerman", 0, Deed.Glance)]
+    [InlineData("Nutcracker", 1, Deed.Freeze)]
+    [InlineData("Jester", 1, Deed.GoOut)]
+    [InlineData("Hoarding bug", 0, null)]
+    public void EachMonster_GetsItsAnswer(string name, int doing, Deed? expected)
+    {
+        var monster = new Thing(5, Sort.Monster, name, new Vector3(5, 0, 0), 25) { Doing = doing };
+        Assert.Equal(expected, Explorer.Alarm(Facility(monster), new Self())?.Deed);
+    }
+
+    [Fact]
+    public void MonsterWithoutAKnownWayOut_IsHiddenFrom()
+    {
+        var known = Facility(new Thing(5, Sort.Monster, "Crawler", new Vector3(5, 0, 0), 25));
+        known.Forget(9);
+        var act = Explorer.Alarm(known, new Self())!;
+        Assert.Equal(Deed.Hide, act.Deed);
+        Assert.True(act.Place!.Value.X < 0);
+    }
+
+    [Fact]
+    public void WayAroundAMine_KeepsClearOfIt()
+    {
+        var known = Facility(new Thing(5, Sort.Trap, "mine", new Vector3(0, 0, 0), 9));
+        var way = known.Ground.Way(new Vector3(-5, 0, 0), new Vector3(5, 0, 0), false, Explorer.Dangers(known, 0))!;
+        Assert.All(way, corner => Assert.True(corner.Length() > 1.8f));
+    }
+
+    private static Known Facility(params Thing[] things)
+    {
+        var known = KnownTests.Room();
+        KnownTests.See(known, -5.25f, 6);
+        var exit = new Thing(9, Sort.Exit, "exit 0", new Vector3(-5, 0, 0), 60);
+        foreach (var side in new[] { Vector3.UnitX, -Vector3.UnitX })
+        {
+            known.Look(new Sight(new Vector3(0.5f, 1.6f, 0), side, 178), things.Append(exit), 0, _ => true, (_, _) => true);
+        }
+        return known;
+    }
+}

@@ -1,0 +1,374 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+
+namespace Live.Tools.Thinking
+{
+    /// <summary>
+    /// The ground the player has seen, as a net of places a step apart. Ways lead over seen ground only; where a step
+    /// beyond it is open, there is something left to explore.
+    /// </summary>
+    public sealed class KnownGround
+    {
+        public const float Step = 0.75f;
+        private const float Storey = 1f;
+
+        // A crossing starts this close to seen ground.
+        private const float Beside = 1.6f;
+
+        // Smaller openings are gaps in what was looked at, not ways on.
+        private const int LeastOpening = 3;
+
+        // Hidden behind a corner of its own, a spot seen from beside it stays a gap. It counts as explored once stood by.
+        private const float StoodBy = 1.6f;
+
+        private static readonly (int x, int z)[] Around = { (1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1) };
+
+        private readonly Func<Vector3, Vector3, bool> _open;
+        private readonly Dictionary<(int x, int y, int z), Vector3> _cells = new Dictionary<(int, int, int), Vector3>();
+        private readonly Dictionary<((int, int, int) from, int direction), bool> _steps = new Dictionary<((int, int, int), int), bool>();
+        private readonly HashSet<(int x, int y, int z)> _done = new HashSet<(int, int, int)>();
+        private IReadOnlyList<Crossing> _crossings = new Crossing[0];
+
+        /// <param name="open">Whether one gets from a seen place to another one a step away.</param>
+        public KnownGround(Func<Vector3, Vector3, bool> open)
+        {
+            _open = open;
+        }
+
+        public int Count => _cells.Count;
+
+        public void Add(Vector3 place)
+        {
+            var key = Key(place);
+            if (!_cells.ContainsKey(key))
+            {
+                _cells[key] = place;
+            }
+        }
+
+        public bool Has(Vector3 place)
+        {
+            return Nearest(place, 1) != null;
+        }
+
+        /// <summary>Ladders, drops and jumps. Those that don't start at seen ground are left out.</summary>
+        public void Cross(IEnumerable<Crossing> crossings)
+        {
+            _crossings = crossings
+                .Where(c => Nearest(c.From, 2) != null && (c.Ladder || Nearest(c.To, 2) != null))
+                .ToList();
+        }
+
+        /// <summary>A door was opened or unlocked: the steps there are tried anew.</summary>
+        public void Changed()
+        {
+            _steps.Clear();
+        }
+
+        /// <summary>Nothing more to find at a place: the openings near it are not offered again.</summary>
+        public void Explored(Vector3 place, float within = StoodBy)
+        {
+            foreach (var cell in _cells)
+            {
+                if (Vector3.Distance(cell.Value, place) < within)
+                {
+                    _done.Add(cell.Key);
+                }
+            }
+        }
+
+        /// <summary>The way over seen ground with the least walking and danger, or null.</summary>
+        public IReadOnlyList<Vector3>? Way(Vector3 from, Vector3 to, bool bothHands, IReadOnlyList<Danger> dangers)
+        {
+            var goal = Nearest(to, 3);
+            if (goal == null)
+            {
+                return null;
+            }
+            var found = Search(from, bothHands, dangers, goal);
+            if (!found.ContainsKey(goal.Value))
+            {
+                return null;
+            }
+            return Straightened(from, Trace(found, goal.Value), to, dangers);
+        }
+
+        /// <summary>How far each seen place is, danger counted as extra metres.</summary>
+        public Distances From(Vector3 from, bool bothHands, IReadOnlyList<Danger> dangers)
+        {
+            return new Distances(this, Search(from, bothHands, dangers, null));
+        }
+
+        /// <summary>Where seen ground goes on into what has not been seen: a place at each opening, and how wide it is.</summary>
+        public List<(Vector3 place, int size)> Openings()
+        {
+            var edge = new HashSet<(int, int, int)>(_cells.Keys.Where(k => !_done.Contains(k) && Leads(k)));
+            var openings = new List<(Vector3, int)>();
+            while (edge.Count > 0)
+            {
+                var first = edge.First();
+                edge.Remove(first);
+                var group = new List<(int x, int y, int z)> { first };
+                for (var i = 0; i < group.Count && i < 40; i++)
+                {
+                    foreach (var (x, z) in Around)
+                    {
+                        for (var y = -1; y <= 1; y++)
+                        {
+                            var next = (group[i].x + x, group[i].y + y, group[i].z + z);
+                            if (edge.Remove(next))
+                            {
+                                group.Add(next);
+                            }
+                        }
+                    }
+                }
+                if (group.Count >= LeastOpening)
+                {
+                    openings.Add((_cells[group[group.Count / 2]], group.Count));
+                }
+            }
+            foreach (var ladder in _crossings.Where(c => c.Ladder && Nearest(c.To, 2) == null))
+            {
+                openings.Add((ladder.To, LeastOpening));
+            }
+            return openings;
+        }
+
+        private bool Leads((int x, int y, int z) cell)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                if (Neighbour(cell, i) == null && Free(cell, i, _cells[cell] + new Vector3(Around[i].x * Step, 0, Around[i].z * Step)))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool Free((int, int, int) from, int direction, Vector3 to)
+        {
+            // Of ground not seen yet only whether a step leads there now is asked, so it is not kept.
+            var seen = _cells.ContainsKey(Key(to));
+            if (seen && _steps.TryGetValue((from, direction), out var known))
+            {
+                return known;
+            }
+            var open = _open(_cells[from], to);
+            if (seen)
+            {
+                _steps[(from, direction)] = open;
+            }
+            return open;
+        }
+
+        private (int x, int y, int z)? Neighbour((int x, int y, int z) cell, int direction)
+        {
+            var (x, z) = Around[direction];
+            foreach (var y in new[] { 0, 1, -1 })
+            {
+                var key = (cell.x + x, cell.y + y, cell.z + z);
+                if (_cells.TryGetValue(key, out var place) && MathF.Abs(place.Y - _cells[cell].Y) < 0.9f)
+                {
+                    return key;
+                }
+            }
+            return null;
+        }
+
+        private Dictionary<(int, int, int), ((int, int, int)? before, float metres)> Search(Vector3 from, bool bothHands, IReadOnlyList<Danger> dangers, (int, int, int)? goal)
+        {
+            var found = new Dictionary<(int, int, int), ((int, int, int)?, float)>();
+            var start = Nearest(from, 3);
+            if (start == null)
+            {
+                return found;
+            }
+            var over = new Dictionary<(int, int, int), List<((int, int, int) to, float metres)>>();
+            foreach (var crossing in _crossings.Where(c => c.Passable(bothHands)))
+            {
+                var a = Nearest(crossing.From, 2);
+                var b = Nearest(crossing.To, 2);
+                if (a == null || b == null)
+                {
+                    continue;
+                }
+                if (!over.TryGetValue(a.Value, out var list))
+                {
+                    over[a.Value] = list = new List<((int, int, int), float)>();
+                }
+                list.Add((b.Value, Vector3.Distance(crossing.From, crossing.To) + 3));
+            }
+            var open = new SortedSet<(float metres, (int, int, int) cell)> { (0, start.Value) };
+            var best = new Dictionary<(int, int, int), float> { [start.Value] = 0 };
+            var before = new Dictionary<(int, int, int), (int, int, int)>();
+            while (open.Count > 0)
+            {
+                var (metres, cell) = open.Min;
+                open.Remove(open.Min);
+                found[cell] = (before.TryGetValue(cell, out var b) ? b : ((int, int, int)?)null, metres);
+                if (goal != null && cell == goal.Value)
+                {
+                    break;
+                }
+                for (var i = 0; i < Around.Length; i++)
+                {
+                    var next = Neighbour(cell, i);
+                    if (next != null && !found.ContainsKey(next.Value) && Free(cell, i, _cells[next.Value]))
+                    {
+                        Reach(cell, next.Value, metres + Vector3.Distance(_cells[cell], _cells[next.Value]) + Fear(_cells[next.Value], dangers));
+                    }
+                }
+                if (over.TryGetValue(cell, out var across))
+                {
+                    foreach (var (to, far) in across.Where(a => !found.ContainsKey(a.to)))
+                    {
+                        Reach(cell, to, metres + far);
+                    }
+                }
+            }
+            return found;
+
+            void Reach((int, int, int) cell, (int, int, int) next, float metres)
+            {
+                if (best.TryGetValue(next, out var was))
+                {
+                    if (was <= metres)
+                    {
+                        return;
+                    }
+                    open.Remove((was, next));
+                }
+                best[next] = metres;
+                before[next] = cell;
+                open.Add((metres, next));
+            }
+        }
+
+        private static float Fear(Vector3 place, IReadOnlyList<Danger> dangers)
+        {
+            var extra = 0f;
+            foreach (var danger in dangers)
+            {
+                var far = Vector3.Distance(place, danger.Center);
+                if (far < danger.Radius)
+                {
+                    extra += danger.Weight * (1 - (far / danger.Radius) + 0.2f) * Step;
+                }
+            }
+            return extra;
+        }
+
+        private List<Vector3> Trace(Dictionary<(int, int, int), ((int, int, int)? before, float metres)> found, (int, int, int) goal)
+        {
+            var way = new List<Vector3>();
+            (int, int, int)? cell = goal;
+            while (cell != null)
+            {
+                way.Add(_cells[cell.Value]);
+                cell = found[cell.Value].before;
+            }
+            way.Reverse();
+            return way;
+        }
+
+        /// <summary>Leaves out the corners one can walk past in a straight line over seen, open, safe ground.</summary>
+        private IReadOnlyList<Vector3> Straightened(Vector3 from, List<Vector3> way, Vector3 to, IReadOnlyList<Danger> dangers)
+        {
+            var corners = new List<Vector3> { from };
+            var at = 0;
+            while (at < way.Count - 1)
+            {
+                var far = at + 1;
+                for (var next = Math.Min(way.Count - 1, at + 16); next > at + 1; next--)
+                {
+                    if (Straight(way[at], way[next], dangers))
+                    {
+                        far = next;
+                        break;
+                    }
+                }
+                at = far;
+                corners.Add(way[at]);
+            }
+            if (corners.Count == 1 || Vector3.Distance(corners[corners.Count - 1], to) < Beside)
+            {
+                corners.Add(to);
+            }
+            return corners;
+        }
+
+        private bool Straight(Vector3 a, Vector3 b, IReadOnlyList<Danger> dangers)
+        {
+            if (MathF.Abs(a.Y - b.Y) > 0.4f || !_open(a, b))
+            {
+                return false;
+            }
+            var steps = (int)MathF.Ceiling(Vector3.Distance(a, b) / (Step / 2));
+            for (var i = 1; i < steps; i++)
+            {
+                var place = Vector3.Lerp(a, b, i / (float)steps);
+                if (!_cells.ContainsKey(Key(place)) || Fear(place, dangers) > 0)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private (int x, int y, int z)? Nearest(Vector3 place, int steps)
+        {
+            var middle = Key(place);
+            (int, int, int)? best = null;
+            var least = (steps * Step) + 0.4f;
+            for (var x = -steps; x <= steps; x++)
+            {
+                for (var z = -steps; z <= steps; z++)
+                {
+                    for (var y = -1; y <= 1; y++)
+                    {
+                        var key = (middle.x + x, middle.y + y, middle.z + z);
+                        if (_cells.TryGetValue(key, out var cell) && Vector3.Distance(cell, place) < least)
+                        {
+                            best = key;
+                            least = Vector3.Distance(cell, place);
+                        }
+                    }
+                }
+            }
+            return best;
+        }
+
+        private static (int x, int y, int z) Key(Vector3 place)
+        {
+            return ((int)MathF.Round(place.X / Step), (int)MathF.Round(place.Y / Storey), (int)MathF.Round(place.Z / Step));
+        }
+
+        public sealed class Distances
+        {
+            private readonly KnownGround _ground;
+            private readonly Dictionary<(int, int, int), ((int, int, int)? before, float metres)> _found;
+
+            internal Distances(KnownGround ground, Dictionary<(int, int, int), ((int, int, int)? before, float metres)> found)
+            {
+                _ground = ground;
+                _found = found;
+            }
+
+            public float? To(Vector3 place)
+            {
+                var cell = _ground.Nearest(place, 3);
+                return cell != null && _found.TryGetValue(cell.Value, out var there) ? there.metres : (float?)null;
+            }
+
+            /// <summary>The seen places one gets to, with their distances.</summary>
+            public IEnumerable<(Vector3 place, float metres)> All()
+            {
+                return _found.Select(f => (_ground._cells[f.Key], f.Value.metres));
+            }
+        }
+    }
+}
