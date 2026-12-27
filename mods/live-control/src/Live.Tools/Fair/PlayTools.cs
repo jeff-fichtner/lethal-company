@@ -25,7 +25,7 @@ namespace Live.Tools.Fair
         }
 
         [LiveTool("fair_sell", "At the Company: carries scrap to the counter that brings the credits wanted, and rings. It runs on its own; fair_run tells how it goes.", Fair = true)]
-        public static object Sell([Arg("The credits to bring in; more than everything is worth sells everything")] int wanted)
+        public static object Sell([Arg("The credits to bring in; more than everything is worth sells everything, and 0 only rings for what lies on the counter")] int wanted)
         {
             if (!Here.Landed || Eyes.Fixture<DepositItemsDesk>() == null)
             {

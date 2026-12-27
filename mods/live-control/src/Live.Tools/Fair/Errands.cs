@@ -113,7 +113,7 @@ namespace Live.Tools.Fair
                 }
                 yield return ToShip();
             }
-            if (brought > 0)
+            if (brought > 0 || wanted == 0)
             {
                 yield return Ring(tell);
                 yield return ToShip();
@@ -158,10 +158,34 @@ namespace Live.Tools.Fair
                     yield break;
                 }
                 var rung = new Outcome();
-                yield return Moves.Use(bell, () => desk.doorOpen, rung, 14);
+                // A big piece on the counter can lie before the bell: then from another side.
+                foreach (var side in new[] { new Vector3(1.3f, 0, 0), new Vector3(0.9f, 0, 0.8f), new Vector3(1, 0, -1), new Vector3(0.7f, 0, 0.3f) })
+                {
+                    yield return Moves.WalkStraight(bell.transform.position + side, 0.25f, new Outcome(), 2.5f);
+                    yield return Moves.Use(bell, () => desk.doorOpen, rung, 14);
+                    if (rung.Ok || !Here.Alive)
+                    {
+                        break;
+                    }
+                }
+                // Steps of someone running are heard behind the hatch as well.
+                for (var runs = 0; runs < 8 && Here.Alive && !desk.doorOpen; runs++)
+                {
+                    Controls.Sprint = true;
+                    yield return Run(Down[Down.Length - 1] + (Vector3.right * (runs % 2 == 0 ? 5 : 0)), desk);
+                }
+                if (desk.doorOpen)
+                {
+                    rung.Done();
+                }
                 // Back from the hatch, walking: whatever is behind it hears running.
                 Controls.Sprint = false;
                 yield return Moves.WalkStraight(Here.Feet + ((Here.Feet - desk.triggerScript.transform.position).normalized * 7), 0.6f, new Outcome(), 4);
+                if (!rung.Ok)
+                {
+                    tell($"the bell: {rung.Why}");
+                    continue;
+                }
                 var until = Time.time + 45;
                 while (Here.Alive && Time.time < until && Here.Clock.quotaFulfilled == before)
                 {
@@ -169,6 +193,18 @@ namespace Live.Tools.Fair
                 }
                 tell($"rang: {rung.Why}; sold {Here.Clock.quotaFulfilled} of {Here.Clock.profitQuota}");
             }
+        }
+
+        private static IEnumerator Run(Vector3 to, DepositItemsDesk desk)
+        {
+            var until = Time.time + 3;
+            while (Here.Alive && !desk.doorOpen && Time.time < until && Moves.Flat(Here.Feet, to) > 0.6f)
+            {
+                Controls.WalkTowards(to);
+                Controls.Sprint = true;
+                yield return null;
+            }
+            Controls.Stand();
         }
 
         private static IEnumerator ToDesk(Outcome end)

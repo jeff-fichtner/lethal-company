@@ -388,6 +388,10 @@ namespace Live.Tools
                 {
                     yield return WalkTo(spot.Value, 0.4f, new Outcome(), stop);
                 }
+                else if (Here.OnShip)
+                {
+                    yield return WalkStraight(side, 0.3f, new Outcome(), 1.5f);
+                }
             }
             var covers = Covers(item);
             Controls.LookAhead();
