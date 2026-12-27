@@ -50,15 +50,15 @@ namespace Live.Tools
         /// <param name="bothHands">Whether the player carries a piece that takes both hands: most ladders are closed then.</param>
         public static IReadOnlyList<Vector3>? Way(Vector3 start, Vector3 end, bool bothHands)
         {
-            var corners = Calculate(start, end, NavMesh.AllAreas);
-            if (corners == null)
+            var all = All();
+            var corners = Calculate(start, end, NavMesh.AllAreas & ~Kind(SmallSpace));
+            if (corners == null && !_unlinked.Any(c => c.Passable(bothHands) && Mathf.Abs(c.From.Y - start.y) < OneSide))
             {
                 return null;
             }
-            var all = All();
             var barred = all.Where(c => !c.crossing.Passable(bothHands)).ToList();
             var most = float.PositiveInfinity;
-            if (Barred(corners) == null)
+            if (corners != null && Barred(corners) == null)
             {
                 most = Thinking.Way.Length(corners);
                 if (!_unlinked.Any(c => c.Passable(bothHands) && Numbers.Distance(Of(start), c.From) + Numbers.Distance(c.From, c.To) + Numbers.Distance(c.To, Of(end)) < most))
@@ -67,13 +67,19 @@ namespace Live.Tools
                 }
             }
             // The open crossings of the kinds that are no ground are taken one by one.
-            var kinds = NoGround.Select(NavMesh.GetAreaFromName).Where(k => k >= 0).Aggregate(NavMesh.AllAreas, (mask, kind) => mask & ~(1 << kind));
+            var kinds = NoGround.Aggregate(NavMesh.AllAreas, (mask, name) => mask & ~Kind(name));
             var open = all.Where(c => c.crossing.Passable(bothHands) && (kinds & (1 << c.kind)) == 0 && Mathf.Abs(c.crossing.From.Y - start.y) < OneSide).Select(c => c.crossing).ToList();
             IReadOnlyList<Numbers>? found = null;
             var goal = (Of(end), bothHands);
             if (Lately.TryGetValue(goal, out var lately) && Numbers.Distance(lately.from, Of(start)) < Nearby)
             {
-                found = Crossings.Shortest(Of(start), Of(end), open, Walk, Mathf.Min(most, lately.metres + (2 * Nearby)));
+                var about = Mathf.Min(most, lately.metres + (2 * Nearby));
+                found = Crossings.Shortest(Of(start), Of(end), open, Walk, about);
+                if (found != null && Thinking.Way.Length(found) > about)
+                {
+                    // What was left out may lead there on a shorter one.
+                    found = null;
+                }
             }
             found ??= Crossings.Shortest(Of(start), Of(end), open, Walk, most);
             if (most < (found == null ? float.PositiveInfinity : Thinking.Way.Length(found)))
@@ -114,8 +120,9 @@ namespace Live.Tools
                 {
                     var way = Calculate(Of(from), Of(to), walked);
                     var across = way == null ? null : Barred(way);
-                    if (across == null)
+                    if (across == null || (walked & (1 << across.Value)) == 0)
                     {
+                        // On the map without that kind, the way only passes close to the crossing's ends.
                         return way;
                     }
                     // Another way, without the kind of ground this crossing counts as.
@@ -135,6 +142,22 @@ namespace Live.Tools
                 }
                 return null;
             }
+        }
+
+        /// <summary>Looks at everything anew: another facility stands, or a door was unlocked in this one.</summary>
+        public static void Forget()
+        {
+            Stretches.Clear();
+            Lately.Clear();
+            Between.Clear();
+            _read = float.NegativeInfinity;
+        }
+
+        /// <summary>The mask of one kind of ground; empty where the game has none of that name.</summary>
+        private static int Kind(string name)
+        {
+            var kind = NavMesh.GetAreaFromName(name);
+            return kind < 0 ? 0 : 1 << kind;
         }
 
         private static IReadOnlyList<Numbers>? Calculate(Vector3 start, Vector3 end, int kinds)
@@ -203,6 +226,7 @@ namespace Live.Tools
             if (!crossings.Select(c => c.crossing).SequenceEqual(_crossings.Select(c => c.crossing)))
             {
                 Stretches.Clear();
+                Lately.Clear();
             }
             _crossings = crossings;
             _unlinked = crossings.Skip(onMap).Select(c => c.crossing).ToList();

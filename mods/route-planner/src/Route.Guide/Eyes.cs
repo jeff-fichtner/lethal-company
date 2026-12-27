@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using GameNetcodeStuff;
+using Live.Tools;
 using Live.Tools.Thinking;
 using Route.Guide.Thinking;
 using Route.Planner.Thinking;
@@ -147,6 +148,7 @@ namespace Route.Guide
 
         private Level Read()
         {
+            WalkableMap.Forget();
             var entrances = Object.FindObjectsByType<EntranceTeleport>(FindObjectsSortMode.None);
             var doors = entrances
                 .Where(e => e.isEntranceToBuilding)

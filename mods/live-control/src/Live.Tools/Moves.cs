@@ -475,7 +475,6 @@ namespace Live.Tools
             }
         }
 
-        /// <summary>Whether one gets on only ducked: something hangs at the height of the head here or a step ahead.</summary>
         /// <summary>Whether the ground ends right ahead on a way that goes on at the other side, not down.</summary>
         private static bool GapAhead(Vector3 me, Vector3 next)
         {
@@ -489,6 +488,7 @@ namespace Live.Tools
             return !Physics.Raycast(me + (ahead.normalized * 0.6f) + (Vector3.up * 0.5f), Vector3.down, 2.5f, Here.Round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
         }
 
+        /// <summary>Whether one gets on only ducked: something hangs at the height of the head here or a step ahead.</summary>
         private static bool LowAhead(Vector3 me, Vector3 next)
         {
             var ahead = next - me;
