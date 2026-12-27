@@ -58,7 +58,7 @@ namespace Live.Tools
             }
             var barred = all.Where(c => !c.crossing.Passable(bothHands)).ToList();
             var most = float.PositiveInfinity;
-            if (corners != null && Barred(corners) == null)
+            if (corners != null && Barred(corners, NavMesh.AllAreas) == null)
             {
                 most = Thinking.Way.Length(corners);
                 if (!_unlinked.Any(c => c.Passable(bothHands) && Numbers.Distance(Of(start), c.From) + Numbers.Distance(c.From, c.To) + Numbers.Distance(c.To, Of(end)) < most))
@@ -119,10 +119,9 @@ namespace Live.Tools
                 while (true)
                 {
                     var way = Calculate(Of(from), Of(to), walked);
-                    var across = way == null ? null : Barred(way);
-                    if (across == null || (walked & (1 << across.Value)) == 0)
+                    var across = way == null ? null : Barred(way, walked);
+                    if (across == null)
                     {
-                        // On the map without that kind, the way only passes close to the crossing's ends.
                         return way;
                     }
                     // Another way, without the kind of ground this crossing counts as.
@@ -130,12 +129,13 @@ namespace Live.Tools
                 }
             }
 
-            // The kind of a crossing on the way that is closed to a person.
-            int? Barred(IReadOnlyList<Numbers> way)
+            // The kind of a crossing on the way that is closed to a person. A crossing of a kind that was not walked
+            // is only passed close by.
+            int? Barred(IReadOnlyList<Numbers> way, int walked)
             {
                 foreach (var (crossing, kind) in barred)
                 {
-                    if (!Crossings.Leads(way, new[] { crossing }))
+                    if ((walked & (1 << kind)) != 0 && !Crossings.Leads(way, new[] { crossing }))
                     {
                         return kind;
                     }

@@ -196,6 +196,8 @@ namespace Live.Tools
                     {
                         stuck++;
                         var leaf = DoorAhead(me, next, open: true);
+                        // A jump from below a walkway lands on it, so where the way doesn't lead up, ducking comes first.
+                        var duck = stuck % 3 == (next.y > me.y + 0.3f ? 2 : 1);
                         if (stuck > 9)
                         {
                             Controls.Stand();
@@ -211,7 +213,7 @@ namespace Live.Tools
                         {
                             yield return StepAside(next, stuck % 2 == 0);
                         }
-                        else if (stuck % 3 == 2)
+                        else if (duck)
                         {
                             // Between pipes and beams the way can be too low without anything ahead to see.
                             duckUntil = Time.time + 2.5f;
