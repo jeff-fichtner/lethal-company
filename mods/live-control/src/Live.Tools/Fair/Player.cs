@@ -19,6 +19,12 @@ namespace Live.Tools.Fair
         private const float AfterAnAlarm = 40f;
         private const int Alarms = 3;
 
+        // Fewer places than this to get to: one stands on something.
+        private const int Cramped = 40;
+
+        // Metres a second, ladders and doors on the way included.
+        private const float SlowestWalk = 1.8f;
+
         private static readonly List<string> Log = new List<string>();
         private static float _glanced;
         private static int _glances;
@@ -178,6 +184,7 @@ namespace Live.Tools.Fair
                     // Seen into from afar, an opening needs no visit.
                     var opens = Time.time + 0.5f;
                     var seenInto = false;
+                    var late = Time.time + 6 + (act.Metres / SlowestWalk);
                     yield return Moves.WalkTo(goal, 0.9f, end, () =>
                     {
                         if (Time.time > opens)
@@ -185,10 +192,14 @@ namespace Live.Tools.Fair
                             opens = Time.time + 0.4f;
                             seenInto = !known.Ground.Opens(act.Place.Value);
                         }
-                        return Interrupted(toShip) ?? (seenInto ? "seen into" : null);
+                        return Interrupted(toShip) ?? (seenInto ? "seen into" : Time.time > late ? "takes too long" : null);
                     });
                     if (_reason == null && !seenInto)
                     {
+                        if (!end.Ok)
+                        {
+                            Tell($"not there: {end.Why}, at {Here.Feet}");
+                        }
                         // Ticked off before the look: what the look adds is new.
                         known.Ground.Explored(act.Place.Value);
                         yield return LookAround();
@@ -258,6 +269,7 @@ namespace Live.Tools.Fair
                     yield return new WaitForSeconds(act.Deed == Deed.Freeze ? 0.6f : 2f);
                     if (act.Deed == Deed.StandStill)
                     {
+                        yield return GetDown();
                         known.Ground.LookAgain();
                         known.Ground.Changed();
                         yield return LookAround();
@@ -294,6 +306,39 @@ namespace Live.Tools.Fair
             }
             Controls.Stand();
             Controls.LookAhead();
+        }
+
+        /// <summary>On a rail or a pipe no way starts: steps off it onto floor it has seen.</summary>
+        private static IEnumerator GetDown()
+        {
+            var known = Eyes.Known;
+            var tried = new List<Vector3>();
+            for (var tries = 0; tries < 6 && Here.Alive && Room() < Cramped; tries++)
+            {
+                var spot = known.Ground.Near(Eyes.Of(Here.Feet), 5)
+                    .Select(Eyes.Of)
+                    .Where(p => Moves.Flat(p, Here.Feet) > 0.5f && tried.All(t => Vector3.Distance(t, p) > 1.2f))
+                    .Select(p => (Vector3?)p)
+                    .FirstOrDefault();
+                if (spot == null)
+                {
+                    yield break;
+                }
+                tried.Add(spot.Value);
+                Controls.LookAhead();
+                if (tries % 2 == 1)
+                {
+                    Controls.WalkTowards(spot.Value);
+                    Controls.Press(UnityEngine.InputSystem.Key.Space);
+                }
+                yield return Moves.WalkStraight(spot.Value, 0.3f, new Outcome(), 1.8f);
+                Tell($"steps down towards {spot.Value}, now at {Here.Feet}");
+            }
+
+            int Room()
+            {
+                return known.Ground.From(Eyes.Of(Here.Feet), Here.Me.twoHanded, Eyes.Dangers()).All().Take(Cramped).Count();
+            }
         }
 
         private static IEnumerator Ride(Act act, Outcome end)
@@ -472,6 +517,10 @@ namespace Live.Tools.Fair
         /// <summary>Once a frame: writes down what hurt.</summary>
         public static void Tick()
         {
+            if (Busy && Time.unscaledDeltaTime > 1.5f)
+            {
+                Tell($"the game stood still for {Time.unscaledDeltaTime:0.0} s");
+            }
             if (!Busy || !Eyes.Open || Here.Me.health == _health)
             {
                 return;

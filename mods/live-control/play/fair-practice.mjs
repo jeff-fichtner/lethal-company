@@ -31,7 +31,7 @@ for (let day = 1; day <= Number(days) && !fs.existsSync(path.join(folder, "stop"
   const before = await run();
   const fetch = !before.tools.some((t) => /flashlight/i.test(t));
   if (fetch) {
-    await set("Terminal.groupCredits", 60).catch(() => {});
+    await set("HUDManager.Instance.terminalScript.groupCredits", 60);
     await call("fair_ship", { act: "type", commands: "pro flashlight 1; confirm" });
   }
   const log = [];

@@ -71,6 +71,9 @@ namespace Live.Tools.Thinking
 
         public Vector3? Place { get; }
 
+        /// <summary>How far the errand is, in metres on foot.</summary>
+        public float Metres { get; set; } = 30;
+
         /// <summary>Through the danger, as nothing else is left.</summary>
         public bool Forced { get; set; }
 
@@ -119,8 +122,14 @@ namespace Live.Tools.Thinking
         // Places tried for luring it out of the way.
         private const int Lures = 14;
 
+        // With no more free slots than this, the next big piece sends one home.
+        private const int Worthwhile = 2;
+
+        // Metres left over that are too few to go on exploring before a big piece is fetched.
+        private const float Spare = 70;
+
         // Metres worth walking past an opening of one place for a wide one.
-        private const float Corner = 60f;
+        private const float Corner = 150f;
 
         /// <summary>The danger to deal with now, or null when the errand can go on.</summary>
         public static Act? Alarm(Known known, Self self)
@@ -186,26 +195,27 @@ namespace Live.Tools.Thinking
             }
             var back = Backs(known, self);
             var opening = Look(known, self, ground, left / 2, back);
-            var piece = known.Of(Sort.Scrap)
+            var pieces = known.Of(Sort.Scrap)
                 .Where(s => !known.GivenUp(s.Id) && !Guarded(known, s, self.Now) && back(s.Place))
                 .Select(s => (thing: s, metres: ground.To(s.Place)))
                 .Where(s => s.metres < left / 2 && !Barred(ground, s.thing.Place))
-                // A piece for both hands ends the round, so it comes last.
-                .Select(s => (s.thing, score: ((s.metres ?? 0) + (s.thing.TwoHanded ? 60 : 0)) / MathF.Sqrt(s.thing.Worth ?? Unscanned)))
+                .Select(s => (s.thing, metres: s.metres ?? 0, score: (s.metres ?? 0) / MathF.Sqrt(s.thing.Worth ?? Unscanned)))
                 .OrderBy(s => s.score)
-                .Select(s => s.thing)
-                .FirstOrDefault();
-            if (piece != null && !(piece.TwoHanded && opening != null))
+                .ToList();
+            var small = pieces.Where(s => !s.thing.TwoHanded).Select(s => s.thing).FirstOrDefault();
+            if (small != null)
             {
-                return new Act(Deed.Take, piece.Worth == null ? "not scanned" : $"worth {piece.Worth}", piece);
+                return new Act(Deed.Take, small.Worth == null ? "not scanned" : $"worth {small.Worth}", small);
+            }
+            // A piece for both hands ends the round, so it comes last: once the load is worth the way, the time is short, or nothing else is left.
+            var (big, far, _) = pieces.FirstOrDefault();
+            if (big != null && (opening == null || self.FreeSlots <= Worthwhile || (left / 2) - far < Spare))
+            {
+                return new Act(Deed.Take, $"worth {big.Worth}, the last piece of the round", big);
             }
             if (opening != null)
             {
                 return opening;
-            }
-            if (piece != null)
-            {
-                return new Act(Deed.Take, "the last piece of the round", piece);
             }
             return Out(known, self, "nothing more to find") ?? Lost();
         }
@@ -367,9 +377,9 @@ namespace Live.Tools.Thinking
             var (place, metres, size, door) = openings[0];
             if (door != null)
             {
-                return new Act(door.Sort == Sort.Lift ? Deed.Ride : Deed.OpenDoor, $"{metres:0} m away", door, place);
+                return new Act(door.Sort == Sort.Lift ? Deed.Ride : Deed.OpenDoor, $"{metres:0} m away", door, place) { Metres = metres ?? 30 };
             }
-            return new Act(Deed.Explore, $"{metres:0} m away, {openings.Count} openings left", null, place);
+            return new Act(Deed.Explore, $"{metres:0} m away, {openings.Count} openings left", null, place) { Metres = metres ?? 30 };
         }
 
         /// <summary>Whether every way there leads through something deadly.</summary>

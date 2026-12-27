@@ -60,9 +60,10 @@ namespace Live.Tools.Fair
             {
                 var towards = Here.Feet - at;
                 towards.y = 0;
-                var spot = Paths.Floor(at + (Quaternion.Euler(0, turn, 0) * towards.normalized * 1.8f), 3);
+                var spot = Paths.Floor(at + (Quaternion.Euler(0, turn, 0) * towards.normalized * 1.8f) + (Vector3.down * 2), 3);
                 if (spot == null)
                 {
+                    tell($"no floor beside the drop ship at {at}, {turn} degrees round");
                     continue;
                 }
                 yield return Moves.WalkTo(spot.Value, 0.5f, end, stop);

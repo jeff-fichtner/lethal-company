@@ -294,6 +294,15 @@ namespace Live.Tools.Thinking
             return openings;
         }
 
+        /// <summary>Seen places around one, nearest first.</summary>
+        public List<Vector3> Near(Vector3 place, float within)
+        {
+            return _cells.Values
+                .Where(c => Vector3.Distance(c, place) < within)
+                .OrderBy(c => Vector3.Distance(c, place))
+                .ToList();
+        }
+
         /// <summary>Where the floor would go on beside seen ground, within some metres: worth a look from where one stands.</summary>
         public List<Vector3> Beyond(Vector3 near, float within)
         {

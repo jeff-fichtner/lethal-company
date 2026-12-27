@@ -55,7 +55,7 @@ namespace Live.Tools
                     var door = doors.OrderBy(d => Vector3.Distance(Moves.Middle(d), spot)).FirstOrDefault();
                     var beside = door == null ? 99 : Vector3.Distance(Moves.Middle(door), spot);
                     var opening = openings.Select(o => Vector3.Distance(Eyes.Of(o.place), spot)).DefaultIfEmpty(99).Min();
-                    return $"{head}: {metres:0} m in, seen up to {Place(spot)}, door {beside:0.0} m{(beside < 3 ? $" locked {door!.isLocked}" : "")}, opening {opening:0.0} m, step {way[i + 1].y - way[i].y:0.0}";
+                    return $"{head}: {metres:0} m in, seen up to {Place(spot)}, door {beside:0.0} m{(beside < 3 ? $" locked {door!.isLocked}" : "")}, opening {opening:0.0} m, step {way[i + 1].y - way[i].y:0.0}, {Floor(spot)}";
                 }
             }
             return $"{head}: {metres:0} m in, all the way seen";
@@ -64,6 +64,17 @@ namespace Live.Tools
             {
                 return NavMesh.SamplePosition(spot, out var hit, within, NavMesh.AllAreas) && known.Ground.Has(Eyes.Of(hit.position));
             }
+        }
+
+        /// <summary>What the floor at a spot is made of, and its kind on the walkable map.</summary>
+        private static string Floor(Vector3 spot)
+        {
+            var hits = Physics.RaycastAll(spot + (Vector3.up * 1.5f), Vector3.down, 3f, ~0, QueryTriggerInteraction.Ignore)
+                .OrderBy(h => h.distance)
+                .Take(4)
+                .Select(h => $"{h.collider.name}/{LayerMask.LayerToName(h.collider.gameObject.layer)} at {1.5f - h.distance:0.00} up {h.normal.y:0.0}");
+            var area = NavMesh.SamplePosition(spot, out var hit, 1f, NavMesh.AllAreas) ? hit.mask : 0;
+            return $"floor [{string.Join("; ", hits)}] area {area:X}";
         }
 
         private static string Place(Vector3 at)

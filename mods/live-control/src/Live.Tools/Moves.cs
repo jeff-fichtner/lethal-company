@@ -42,6 +42,9 @@ namespace Live.Tools
         // Without coming a metre nearer in this time, the walk is given up.
         private const float Patience = 25f;
 
+        // Around a thing that can't be got at, no longer than this.
+        private const float GrabPatience = 14f;
+
         private static readonly FieldInfo DoorIsOpen = typeof(DoorLock).GetField("isDoorOpened", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new ToolException("The game has no isDoorOpened any more");
 
@@ -356,7 +359,8 @@ namespace Live.Tools
                 end.Failed(walk.Why);
                 yield break;
             }
-            for (var attempt = 0; attempt < 4; attempt++)
+            var late = Time.time + GrabPatience;
+            for (var attempt = 0; attempt < 4 && Time.time < late; attempt++)
             {
                 if (!Here.Alive)
                 {
@@ -386,7 +390,7 @@ namespace Live.Tools
                 var spot = Paths.Floor(side, 1.5f);
                 if (spot != null)
                 {
-                    yield return WalkTo(spot.Value, 0.4f, new Outcome(), stop);
+                    yield return WalkTo(spot.Value, 0.4f, new Outcome(), () => stop?.Invoke() ?? (Time.time > late ? "takes too long" : null));
                 }
                 else if (Here.OnShip)
                 {
