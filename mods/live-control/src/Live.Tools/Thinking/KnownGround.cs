@@ -17,6 +17,9 @@ namespace Live.Tools.Thinking
         // Farther apart than this, two places stood at one after the other are no step but a fall or a ride.
         private const float Stride = 2.2f;
 
+        // A miss over a wider pit is the end of the run; what lies behind it isn't worth that.
+        private const float SafeGap = 0.8f;
+
         // A crossing starts this close to seen ground.
         private const float Beside = 1.6f;
 
@@ -91,7 +94,7 @@ namespace Live.Tools.Thinking
         public void Cross(IEnumerable<Crossing> crossings)
         {
             _crossings = crossings
-                .Where(c => Nearest(c.From, 2) != null && (c.Ladder || Nearest(c.To, 2) != null))
+                .Where(c => (c.Ladder || c.Gap <= SafeGap) && Nearest(c.From, 2) != null && (c.Ladder || Nearest(c.To, 2) != null))
                 .ToList();
         }
 
