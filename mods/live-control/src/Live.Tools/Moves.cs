@@ -135,7 +135,7 @@ namespace Live.Tools
                 var door = DoorAhead(me, next);
                 if (door != null)
                 {
-                    yield return OpenDoor(door);
+                    yield return Work(door);
                     checkedAt = Time.time;
                     checkedPlace = Here.Feet;
                     planned = -100;
@@ -173,13 +173,19 @@ namespace Live.Tools
                     if (Vector3.Distance(Here.Feet, checkedPlace) < 0.5f)
                     {
                         stuck++;
+                        var leaf = DoorAhead(me, next, open: true);
                         if (stuck > 9)
                         {
                             Controls.Stand();
                             end.Failed($"stuck at {StateTools.Round(Here.Feet)[0]}, {StateTools.Round(Here.Feet)[1]}, {StateTools.Round(Here.Feet)[2]}");
                             yield break;
                         }
-                        if (stuck % 3 == 0)
+                        if (stuck % 3 == 2 && leaf != null)
+                        {
+                            // In a narrow tunnel an open door can stand across the way.
+                            yield return Work(leaf);
+                        }
+                        else if (stuck % 3 == 0)
                         {
                             yield return StepAside(next, stuck % 2 == 0);
                         }
@@ -499,7 +505,7 @@ namespace Live.Tools
             }
         }
 
-        private static DoorLock? DoorAhead(Vector3 me, Vector3 next)
+        private static DoorLock? DoorAhead(Vector3 me, Vector3 next, bool open = false)
         {
             if (!Here.Me.isInsideFactory)
             {
@@ -515,7 +521,7 @@ namespace Live.Tools
             var reach = Mathf.Min(ahead.magnitude, 1.9f);
             foreach (var door in _doors)
             {
-                if (door == null || door.isLocked || (bool)DoorIsOpen.GetValue(door))
+                if (door == null || door.isLocked || (bool)DoorIsOpen.GetValue(door) != open)
                 {
                     continue;
                 }
@@ -540,22 +546,25 @@ namespace Live.Tools
             return collider != null ? collider.bounds.center : door.transform.position;
         }
 
-        private static IEnumerator OpenDoor(DoorLock door)
+        /// <summary>Opens a door, or closes an open one.</summary>
+        private static IEnumerator Work(DoorLock door)
         {
             Controls.Stand();
-            var opened = new Outcome();
-            yield return Use(door.doorTrigger, () => (bool)DoorIsOpen.GetValue(door), opened, 2.5f);
-            if (!opened.Ok && door.doorTriggerB != null)
+            var before = (bool)DoorIsOpen.GetValue(door);
+            var worked = new Outcome();
+            yield return Use(door.doorTrigger, () => (bool)DoorIsOpen.GetValue(door) != before, worked, 2.5f);
+            if (!worked.Ok && door.doorTriggerB != null)
             {
-                yield return Use(door.doorTriggerB, () => (bool)DoorIsOpen.GetValue(door), opened, 2.5f);
+                yield return Use(door.doorTriggerB, () => (bool)DoorIsOpen.GetValue(door) != before, worked, 2.5f);
             }
-            yield return new WaitForSeconds(opened.Ok ? 0.35f : 0.1f);
+            yield return new WaitForSeconds(worked.Ok ? 0.35f : 0.1f);
         }
 
         /// <summary>The ladder to take when the way goes straight up or down beside one.</summary>
         private static InteractTrigger? LadderTowards(Vector3 me, Vector3 next)
         {
-            if (Mathf.Abs(next.y - me.y) < 2.2f || Flat(me, next) > Mathf.Abs(next.y - me.y))
+            // A lower step is jumped. The way can begin and end some two metres off the ladder's own ends.
+            if (Mathf.Abs(next.y - me.y) < 1.2f || Flat(me, next) > Mathf.Abs(next.y - me.y) + 1.5f)
             {
                 return null;
             }
@@ -569,6 +578,7 @@ namespace Live.Tools
                 .FindObjectsByType<InteractTrigger>(FindObjectsSortMode.None)
                 .Where(t => t.isLadder && t.interactable && t.bottomOfLadderPosition != null && t.topOfLadderPosition != null)
                 .Where(t => Vector3.Distance(up ? t.bottomOfLadderPosition.position : t.topOfLadderPosition.position, me) < 3.5f)
+                .Where(t => Mathf.Abs((up ? t.topOfLadderPosition : t.bottomOfLadderPosition).position.y - next.y) < 2.5f)
                 .OrderBy(t => Vector3.Distance(t.transform.position, me))
                 .FirstOrDefault();
         }
