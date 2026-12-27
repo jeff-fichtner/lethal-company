@@ -19,7 +19,7 @@ namespace Live.Tools.Fair
     {
         private const float LooksEvery = 0.12f;
         private const float ReadsEvery = 1f;
-        private const float ScansEvery = 2.2f;
+        private const float ScansEvery = 1.2f;
         private const int Rays = 180;
         private const int NearRays = 16;
         private const float BigStep = 2.4f;
@@ -139,7 +139,7 @@ namespace Live.Tools.Fair
         public static List<GrabbableObject> Tools(Vector3 near, float within)
         {
             return Object.FindObjectsByType<GrabbableObject>(FindObjectsSortMode.None)
-                .Where(i => !i.itemProperties.isScrap && !i.isHeld && !i.deactivated && !i.isInFactory && (i is FlashlightItem || i is Shovel) && Vector3.Distance(i.transform.position, near) < within)
+                .Where(i => !i.itemProperties.isScrap && !i.isHeld && !i.deactivated && (i is FlashlightItem || i is Shovel) && Vector3.Distance(i.transform.position, near) < within)
                 .OrderBy(i => Vector3.Distance(i.transform.position, Here.Feet))
                 .ToList();
         }
@@ -234,9 +234,9 @@ namespace Live.Tools.Fair
         {
             foreach (var item in _items)
             {
-                if (item != null && item.itemProperties.isScrap && !item.isHeld && !item.deactivated && !item.isInShipRoom && item.isInFactory == inside)
+                if (item != null && Lies(item, inside))
                 {
-                    yield return new Thing(item.GetInstanceID(), Sort.Scrap, item.itemProperties.itemName, Of(item.transform.position + (Vector3.up * 0.1f)), 16) { TwoHanded = item.itemProperties.twoHanded };
+                    yield return Scrap(item);
                 }
             }
             foreach (var enemy in Here.Enemies)
@@ -286,6 +286,16 @@ namespace Live.Tools.Fair
             }
         }
 
+        private static bool Lies(GrabbableObject item, bool inside)
+        {
+            return item.itemProperties.isScrap && !item.isHeld && !item.deactivated && !item.isInShipRoom && item.isInFactory == inside;
+        }
+
+        private static Thing Scrap(GrabbableObject item)
+        {
+            return new Thing(item.GetInstanceID(), Sort.Scrap, item.itemProperties.itemName, Of(item.transform.position + (Vector3.up * 0.1f)), 16) { TwoHanded = item.itemProperties.twoHanded };
+        }
+
         private static Thing Exit(EntranceTeleport exit)
         {
             return new Thing(exit.entranceId + 1, Sort.Exit, $"exit {exit.entranceId}", Of(exit.entrancePoint.position + (Vector3.up * 0.5f)), 25);
@@ -322,6 +332,10 @@ namespace Live.Tools.Fair
                 var item = node == null || node.nodeType != 2 ? null : node.GetComponentInParent<GrabbableObject>();
                 if (item != null)
                 {
+                    if (Lies(item, Here.Me.isInsideFactory))
+                    {
+                        known.Marked(Scrap(item), Time.time);
+                    }
                     known.Scanned(item.GetInstanceID(), node!.scrapValue);
                 }
             }

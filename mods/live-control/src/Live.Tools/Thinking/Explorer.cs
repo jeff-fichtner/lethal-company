@@ -95,6 +95,15 @@ namespace Live.Tools.Thinking
         // What a piece nobody scanned is likely worth.
         private const int Unscanned = 35;
 
+        // Danger on a way, counted as metres, from which on it isn't taken.
+        private const float Deadly = 100;
+
+        // Later than this in the day, waiting is as deadly.
+        private const float LastChance = 0.8f;
+
+        // As near as something slow is let come before one goes around it.
+        private const float Lured = 7;
+
         // Metres worth walking past an opening of one place for a wide one.
         private const float Corner = 60f;
 
@@ -132,10 +141,10 @@ namespace Live.Tools.Thinking
             var dangers = Dangers(known, self.Now);
             var ground = known.Ground.From(self.Place, self.BothHands, dangers);
             var home = known.Of(Sort.Exit)
-                .Select(e => ground.To(e.Place))
-                .Where(d => d != null)
-                .DefaultIfEmpty(null)
-                .Min();
+                .Where(e => ground.To(e.Place) != null)
+                .OrderBy(e => ground.To(e.Place))
+                .Select(e => ground.Walk(e.Place))
+                .FirstOrDefault();
             // Metres one can still walk before one has to be at the ship, the load slowing the way home.
             var left = ((self.Aboard - self.DayPart) / self.DayPerMetre) - (((home ?? 60) + self.DoorToShip) * self.Weight);
             if (left <= 0)
@@ -154,7 +163,7 @@ namespace Live.Tools.Thinking
             var piece = known.Of(Sort.Scrap)
                 .Where(s => !known.GivenUp(s.Id) && !Guarded(known, s, self.Now))
                 .Select(s => (thing: s, metres: ground.To(s.Place)))
-                .Where(s => s.metres < left / 2)
+                .Where(s => s.metres < left / 2 && !Barred(ground, s.thing.Place))
                 // A piece for both hands ends the round, so it comes last.
                 .Select(s => (s.thing, score: ((s.metres ?? 0) + (s.thing.TwoHanded ? 60 : 0)) / MathF.Sqrt(s.thing.Worth ?? Unscanned)))
                 .OrderBy(s => s.score)
@@ -188,14 +197,14 @@ namespace Live.Tools.Thinking
         private static Act? Look(Known known, Self self, KnownGround.Distances ground, float most)
         {
             var openings = known.Ground.Openings()
-                .Select(o => (o.place, metres: ground.To(o.place), size: (float)o.size, door: (Thing?)null))
+                .Select(o => (place: o.place, metres: ground.To(o.place), size: (float)o.size, door: (Thing?)null))
                 .Concat(known.Of(Sort.Door)
                     .Where(d => d.Doing == 0 && !known.GivenUp(d.Id))
-                    .Select(d => (d.Place, metres: ground.To(d.Place), size: 8f, door: (Thing?)d)))
+                    .Select(d => (place: d.Place, metres: ground.To(d.Place), size: 8f, door: (Thing?)d)))
                 .Concat(known.Of(Sort.Lift)
                     .Where(l => !known.GivenUp(l.Id))
-                    .Select(l => (l.Place, metres: ground.To(l.Place), size: 1f, door: (Thing?)l)))
-                .Where(o => o.metres < most)
+                    .Select(l => (place: l.Place, metres: ground.To(l.Place), size: 1f, door: (Thing?)l)))
+                .Where(o => o.metres < most && !Barred(ground, o.place))
                 // Wide openings lead on, small ones are mostly corners of a room already seen; the nearest first keeps the way short.
                 // Another floor comes once this one is done.
                 .OrderBy(o => o.door?.Sort == Sort.Lift)
@@ -213,6 +222,12 @@ namespace Live.Tools.Thinking
             return new Act(Deed.Explore, $"{metres:0} m away, {openings.Count} openings left", null, place);
         }
 
+        /// <summary>Whether every way there leads through something deadly.</summary>
+        private static bool Barred(KnownGround.Distances ground, Vector3 place)
+        {
+            return ground.To(place) - ground.Walk(place) > Deadly;
+        }
+
         private static Act? Out(Known known, Self self, string why)
         {
             var ground = known.Ground.From(self.Place, self.BothHands, Dangers(known, self.Now));
@@ -222,6 +237,20 @@ namespace Live.Tools.Thinking
                 .OrderBy(e => e.metres)
                 .Select(e => e.thing)
                 .FirstOrDefault();
+            if (exit != null && Barred(ground, exit.Place) && self.DayPart < LastChance)
+            {
+                // It comes slowly after one: from far back in the building it leaves the way free.
+                var bar = known.Of(Sort.Monster)
+                    .Where(m => m.At > self.Now - Wary && Nature.Of(m.Name, m.Doing).answer == Response.StepAway)
+                    .OrderBy(m => Vector3.Distance(m.Place, self.Place))
+                    .FirstOrDefault();
+                if (bar != null)
+                {
+                    return Vector3.Distance(bar.Place, self.Place) < Lured
+                        ? Hide(known, self, bar, $"{why}, {bar.Name} in the way")
+                        : new Act(Deed.StandStill, $"{why}, waits for {bar.Name} to come nearer");
+                }
+            }
             if (exit != null)
             {
                 return new Act(Deed.GoOut, why, exit);

@@ -6,8 +6,8 @@ namespace Live.Tools.Thinking
     /// <summary>What the player's eyes take in from where they are: only what is ahead, near enough for the light, and not covered.</summary>
     public readonly struct Sight
     {
-        /// <summary>As far as one makes things out in the dark, in metres.</summary>
-        public const float InTheDark = 7f;
+        /// <summary>As far as one makes things out in the dark, in metres: the game lights the ten around the player faintly.</summary>
+        public const float InTheDark = 9f;
 
         private readonly float _cosine;
 

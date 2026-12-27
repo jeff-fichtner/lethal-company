@@ -53,11 +53,26 @@ namespace Live.Tools.Fair
             }
             var end = new Outcome();
             var trigger = ship.triggerScript;
-            var floor = Paths.Floor(trigger.transform.position, 5) ?? trigger.transform.position;
-            yield return Moves.WalkTo(floor, 1.2f, end, stop);
+            var at = trigger.transform.position;
             var open = new Outcome();
-            yield return Moves.Use(trigger, () => ship.shipDoorsOpened, open, 6);
-            tell($"drop ship: walked {end.Why}, opened {open.Why}");
+            // Its hatch opens from one side; the side one comes from is tried first.
+            foreach (var turn in new[] { 0, 60, -60, 120, -120, 180 })
+            {
+                var towards = Here.Feet - at;
+                towards.y = 0;
+                var spot = Paths.Floor(at + (Quaternion.Euler(0, turn, 0) * towards.normalized * 1.8f), 3);
+                if (spot == null)
+                {
+                    continue;
+                }
+                yield return Moves.WalkTo(spot.Value, 0.5f, end, stop);
+                yield return Moves.Use(trigger, () => ship.shipDoorsOpened, open, 3);
+                tell($"drop ship at {at}, from {Here.Feet}: {open.Why}");
+                if (open.Ok || !ship.shipLanded || !Here.Alive)
+                {
+                    break;
+                }
+            }
             yield return new WaitForSeconds(2f);
             foreach (var tool in Eyes.Tools(trigger.transform.position, 14))
             {

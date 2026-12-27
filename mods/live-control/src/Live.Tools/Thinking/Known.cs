@@ -153,6 +153,12 @@ namespace Live.Tools.Thinking
             }
         }
 
+        /// <summary>The scan marks a thing on the screen, in the dark too.</summary>
+        public void Marked(Thing thing, float now)
+        {
+            Take(thing, now, heard: false);
+        }
+
         public void Forget(int id)
         {
             _things.Remove(id);

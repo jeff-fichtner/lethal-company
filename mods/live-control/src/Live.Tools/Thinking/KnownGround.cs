@@ -197,9 +197,9 @@ namespace Live.Tools.Thinking
             return null;
         }
 
-        private Dictionary<(int, int, int), ((int, int, int)? before, float metres)> Search(Vector3 from, bool bothHands, IReadOnlyList<Danger> dangers, (int, int, int)? goal)
+        private Dictionary<(int, int, int), ((int, int, int)? before, float metres, float walked)> Search(Vector3 from, bool bothHands, IReadOnlyList<Danger> dangers, (int, int, int)? goal)
         {
-            var found = new Dictionary<(int, int, int), ((int, int, int)?, float)>();
+            var found = new Dictionary<(int, int, int), ((int, int, int)?, float, float)>();
             var start = Nearest(from, 3);
             if (start == null)
             {
@@ -227,7 +227,8 @@ namespace Live.Tools.Thinking
             {
                 var (metres, cell) = open.Min;
                 open.Remove(open.Min);
-                found[cell] = (before.TryGetValue(cell, out var b) ? b : ((int, int, int)?)null, metres);
+                var known = before.TryGetValue(cell, out var b);
+                found[cell] = (known ? b : ((int, int, int)?)null, metres, known ? found[b].Item3 + Vector3.Distance(_cells[b], _cells[cell]) : 0);
                 if (goal != null && cell == goal.Value)
                 {
                     break;
@@ -280,7 +281,7 @@ namespace Live.Tools.Thinking
             return extra;
         }
 
-        private List<Vector3> Trace(Dictionary<(int, int, int), ((int, int, int)? before, float metres)> found, (int, int, int) goal)
+        private List<Vector3> Trace(Dictionary<(int, int, int), ((int, int, int)? before, float metres, float walked)> found, (int, int, int) goal)
         {
             var way = new List<Vector3>();
             (int, int, int)? cell = goal;
@@ -368,9 +369,9 @@ namespace Live.Tools.Thinking
         public sealed class Distances
         {
             private readonly KnownGround _ground;
-            private readonly Dictionary<(int, int, int), ((int, int, int)? before, float metres)> _found;
+            private readonly Dictionary<(int, int, int), ((int, int, int)? before, float metres, float walked)> _found;
 
-            internal Distances(KnownGround ground, Dictionary<(int, int, int), ((int, int, int)? before, float metres)> found)
+            internal Distances(KnownGround ground, Dictionary<(int, int, int), ((int, int, int)? before, float metres, float walked)> found)
             {
                 _ground = ground;
                 _found = found;
@@ -380,6 +381,13 @@ namespace Live.Tools.Thinking
             {
                 var cell = _ground.Nearest(place, 3);
                 return cell != null && _found.TryGetValue(cell.Value, out var there) ? there.metres : (float?)null;
+            }
+
+            /// <summary>The metres on the feet alone, on that same way.</summary>
+            public float? Walk(Vector3 place)
+            {
+                var cell = _ground.Nearest(place, 3);
+                return cell != null && _found.TryGetValue(cell.Value, out var there) ? there.walked : (float?)null;
             }
 
             /// <summary>The seen places one gets to, with their distances.</summary>
