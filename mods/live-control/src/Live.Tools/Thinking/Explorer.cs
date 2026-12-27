@@ -202,7 +202,7 @@ namespace Live.Tools.Thinking
             var back = Backs(known, self);
             var opening = Look(known, self, ground, left / 2, back);
             var pieces = known.Of(Sort.Scrap)
-                .Where(s => !known.GivenUp(s.Id) && !Guarded(known, s, self.Now) && back(s.Place))
+                .Where(s => !known.GivenUp(s.Id) && !Guarded(known, s, self.Now) && !UnderFire(known, s.Place) && back(s.Place))
                 .Select(s => (thing: s, metres: ground.To(s.Place)))
                 .Where(s => s.metres < left / 2 && !Barred(ground, s.thing.Place))
                 .Select(s => (s.thing, metres: s.metres ?? 0, score: (s.metres ?? 0) / MathF.Sqrt(s.thing.Worth ?? Unscanned)))
@@ -340,8 +340,9 @@ namespace Live.Tools.Thinking
         private static Act OutOfFire(Known known, Self self, Thing turret)
         {
             var cover = known.Ground.From(self.Place, self.BothHands, new List<Danger>()).All()
-                .Where(p => !turret.Covers!(p.place) && Sides.All(s => !turret.Covers(p.place + s)))
-                .OrderBy(p => p.metres)
+                .Where(p => !turret.Covers!(p.place))
+                // Full cover a few steps on beats an edge, but a near edge beats a long run through the fire.
+                .OrderBy(p => p.metres + (Sides.All(s => !turret.Covers!(p.place + s)) ? 0 : 2.5f))
                 .Select(p => (Vector3?)p.place)
                 .FirstOrDefault() ?? self.Place;
             return new Act(Deed.Hide, $"a turret aims, cover {Vector3.Distance(cover, self.Place):0} m away", turret, cover);
@@ -370,7 +371,7 @@ namespace Live.Tools.Thinking
                 .Concat(known.Of(Sort.Lift)
                     .Where(l => !known.GivenUp(l.Id))
                     .Select(l => (place: l.Place, metres: ground.To(l.Place), size: 1f, door: (Thing?)l)))
-                .Where(o => o.metres < most && !Barred(ground, o.place) && (back == null || back(o.place)))
+                .Where(o => o.metres < most && !Barred(ground, o.place) && !UnderFire(known, o.place) && (back == null || back(o.place)))
                 // Wide openings lead on, small ones are mostly corners of a room already seen; the nearest first keeps the way short.
                 // Another floor comes once this one is done.
                 .OrderBy(o => o.door?.Sort == Sort.Lift)
@@ -430,6 +431,12 @@ namespace Live.Tools.Thinking
                 .Select(p => (Vector3?)p.place)
                 .FirstOrDefault();
             return place == null ? new Act(Deed.StandStill, why) : new Act(Deed.Hide, why, from, place);
+        }
+
+        /// <summary>One may run through a turret's line of fire, but nobody stops in it.</summary>
+        private static bool UnderFire(Known known, Vector3 place)
+        {
+            return known.Of(Sort.Trap).Any(t => t.Covers != null && t.Covers(place));
         }
 
         /// <summary>A hoarding bug lets nobody take what lies at its nest, a bird its egg.</summary>

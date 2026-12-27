@@ -33,6 +33,14 @@ public class TurretTests
         Assert.True(ground.To(to) > Vector3.Distance(from, to) + 20);
     }
 
+    [Fact]
+    public void APieceInTheLineOfFire_IsLeft()
+    {
+        var known = Room(doing: 0);
+        known.Marked(KnownTests.Piece(1, 6, 0), 0);
+        Assert.NotEqual(1, Explorer.Next(known, new Self()).Thing?.Id);
+    }
+
     private static bool Fire(Vector3 place)
     {
         return place.X > 4 && place.X < 8 && place.Z < 3;
