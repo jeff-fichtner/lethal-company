@@ -76,7 +76,7 @@ namespace Live.Tools.Thinking
                 {
                     case "mine": return new Danger(thing.Name, thing.Place, 1.9f, 60);
                     case "spikes": return new Danger(thing.Name, thing.Place, 2.2f, 60);
-                    default: return new Danger(thing.Name, thing.Place, thing.Covers == null ? 10 : 30, 16, covers: thing.Covers);
+                    default: return new Danger(thing.Name, thing.Place, thing.Covers == null ? 10 : 30, 40, covers: thing.Covers);
                 }
             }
             if (thing.Sort != Sort.Monster)

@@ -25,6 +25,8 @@ namespace Live.Tools.Fair
         private const int EdgeRays = 260;
         private const float EdgesEvery = 0.5f;
         private const float EdgesWithin = 26f;
+        // Firing, a turret sweeps this many degrees past where it turns to. Only walls stop its bullets, not rails or machines.
+        private const float FiresBeside = 18f;
         private const float BigStep = 2.4f;
         private const float Flat = 0.6f;
         private const float Farthest = 45f;
@@ -238,8 +240,8 @@ namespace Live.Tools.Fair
                 if (!known.TryGetValue(key, out var covered))
                 {
                     var to = Of(place) + (Vector3.up * 1.2f);
-                    covered = Vector3.Angle(Vector3.ProjectOnPlane(to - eye, Vector3.up), ahead) < turret.rotationRange + 8
-                        && !Physics.Linecast(eye, to, Blocks & ~LayerMask.GetMask("InteractableObject"), QueryTriggerInteraction.Ignore);
+                    covered = Vector3.Angle(Vector3.ProjectOnPlane(to - eye, Vector3.up), ahead) < turret.rotationRange + FiresBeside
+                        && !Physics.Linecast(eye, to, LayerMask.GetMask("Room", "Colliders"), QueryTriggerInteraction.Ignore);
                     known[key] = covered;
                 }
                 return covered;

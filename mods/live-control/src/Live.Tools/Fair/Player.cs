@@ -250,7 +250,13 @@ namespace Live.Tools.Fair
                     }
                     break;
                 case Deed.Hide:
-                    yield return Moves.WalkTo(Eyes.Of(act.Place!.Value), 0.7f, end, Every(3f));
+                    var enough = Every(3f);
+                    yield return Moves.WalkTo(Eyes.Of(act.Place!.Value), act.Thing?.Sort == Sort.Trap ? 0.3f : 0.7f, end, () =>
+                    {
+                        Controls.Sprint |= act.Thing?.Sort == Sort.Trap;
+                        return enough();
+                    });
+                    Tell($"at {Vector3.Distance(Eyes.Of(act.Place.Value), Here.Feet):0.0} m from there: {end.Why}");
                     if (end.Ok)
                     {
                         Controls.LookAt(Eyes.Of(act.Thing!.Place));
