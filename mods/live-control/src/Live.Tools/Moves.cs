@@ -36,6 +36,7 @@ namespace Live.Tools
     internal static class Moves
     {
         private const float CornerReach = 0.45f;
+        private const string Seen = "in sight and in reach";
         private const int ClimbTries = 3;
 
         // Without coming a metre nearer in this time, the walk is given up.
@@ -185,7 +186,13 @@ namespace Live.Tools
                 Controls.LookAhead();
                 Controls.WalkTowards(next);
                 Pace(Vector3.Distance(me, goal));
-                if (Time.time > ducked + 0.4f && Here.Me.isCrouching != (Time.time < duckUntil || LowAhead(me, next)))
+                var low = Time.time < duckUntil || LowAhead(me, next);
+                if (low)
+                {
+                    // The game lets nobody duck who sprints.
+                    Controls.Sprint = false;
+                }
+                if (Time.time > ducked + 0.4f && Here.Me.isCrouching != low && !Here.Me.isSprinting)
                 {
                     ducked = Time.time;
                     Controls.Press(Key.LeftCtrl);
@@ -323,9 +330,10 @@ namespace Live.Tools
             }
             var floor = Paths.Floor(item.transform.position, 4f);
             var walk = new Outcome();
+            var looked = -100f;
             if (floor != null)
             {
-                yield return WalkTo(floor.Value, 1.1f, walk, stop);
+                yield return WalkTo(floor.Value, 1.1f, walk, () => stop?.Invoke() ?? (InReach() ? Seen : null));
             }
             else if (item.isInShipRoom && Here.Me.isInHangarShipRoom)
             {
@@ -337,7 +345,7 @@ namespace Live.Tools
                 end.Failed("it lies off the walkable map");
                 yield break;
             }
-            if (!walk.Ok && (walk.Why == "dead" || Vector3.Distance(Here.Me.gameplayCamera.transform.position, item.transform.position) > 3.2f))
+            if (!walk.Ok && walk.Why != Seen && (walk.Why == "dead" || Vector3.Distance(Here.Me.gameplayCamera.transform.position, item.transform.position) > 3.2f))
             {
                 end.Failed(walk.Why);
                 yield break;
@@ -378,6 +386,17 @@ namespace Live.Tools
             var covers = Covers(item);
             Controls.LookAhead();
             end.Failed(covers == null ? "it couldn't be picked up" : $"the {covers.itemProperties.itemName} lies in front of it: take that away first");
+
+            // Under machines and shelves an item can be taken from further away than one gets to it.
+            bool InReach()
+            {
+                if (Time.time < looked + 0.3f || !Here.Me.thisController.isGrounded || Vector3.Distance(Here.Me.gameplayCamera.transform.position, item.transform.position) > Here.Me.grabDistance)
+                {
+                    return false;
+                }
+                looked = Time.time;
+                return InSight(item.GetComponents<Collider>()).Any();
+            }
         }
 
         /// <summary>The number the game gives its slot for a tool, which the mouse wheel doesn't reach.</summary>
