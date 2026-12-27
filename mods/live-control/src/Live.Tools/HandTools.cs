@@ -13,14 +13,19 @@ namespace Live.Tools
     public static class HandTools
     {
         [LiveTool("grab", "Walks to an item on the player's side of the entrances and picks it up: the nearest one of that name.")]
-        public static IEnumerator Grab([Arg("The item's name, or part of it, as surroundings gives it")] string name)
+        public static IEnumerator Grab([Arg("The item's name, or part of it, as surroundings gives it")] string name, [Arg("A place [x, y, z]: the one nearest to it is taken, instead of the one nearest to the player")] float[]? near = null)
         {
             _ = Controls.Body;
+            if (near != null && near.Length != 3)
+            {
+                throw new ToolException("near is a place of three numbers: [x, y, z]");
+            }
+            var place = near == null ? Here.Feet : new Vector3(near[0], near[1], near[2]);
             var item = Object
                 .FindObjectsByType<GrabbableObject>(FindObjectsSortMode.None)
                 .Where(i => !i.isHeld && !i.deactivated && i.grabbable && i.itemProperties.itemName.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0)
                 .Where(i => Mathf.Abs(i.transform.position.y - Here.Feet.y) < 80)
-                .OrderBy(i => Vector3.Distance(i.transform.position, Here.Feet))
+                .OrderBy(i => Vector3.Distance(i.transform.position, place))
                 .FirstOrDefault() ?? throw new ToolException($"No {name} lies on this side of the entrances");
             var end = new Outcome();
             yield return Moves.Grab(item, end);

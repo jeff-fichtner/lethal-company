@@ -83,10 +83,8 @@ async function follow(now) {
     case "WayIn":
     case "WayOut":
       return call("go_through", { entrance: now.door });
-    case "Scrap": {
-      const walked = await call("walk_to", { x, y, z, within: 1.5 });
-      return walked.Ok ? call("grab", { name: now.thing }) : walked;
-    }
+    case "Scrap":
+      return call("grab", { name: now.thing, near: now.end });
     case "Lift": {
       const walked = await call("walk_to", { x, y, z, within: 2.5 });
       return walked.Ok ? ride() : walked;

@@ -263,18 +263,23 @@ namespace Live.Tools
             return lies;
         }
 
+        /// <summary>What stops a player's body. The game's own mask lacks the rails and some of the platforms.</summary>
+        private static int Solid => StartOfRound.Instance.collidersAndRoomMaskAndDefault | LayerMask.GetMask("Railing", "DecalStickableSurface", "MiscLevelGeometry");
+
         /// <summary>How high above the ground at <paramref name="from"/> the feet have to get to pass, or infinity where nobody does.</summary>
         private static float Barrier(Vector3 from, Vector3 to)
         {
             const float Step = 0.1f;
             // Room for somebody who ducks, over the rail or under a beam.
             const float Body = 1f;
+            // What is open below the ledge one gets onto doesn't help.
+            var lowest = Mathf.Max(0.3f, to.y - from.y + 0.05f);
             var free = 0f;
-            for (var height = 0.3f; height < Crossing.Clears + Body + Step; height += Step)
+            for (var height = lowest; height < Crossing.Clears + Body + Step; height += Step)
             {
                 var up = Vector3.up * height;
                 var end = new Vector3(to.x, from.y, to.z);
-                if (Physics.Linecast(from + up, end + up, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+                if (Physics.Linecast(from + up, end + up, Solid, QueryTriggerInteraction.Ignore))
                 {
                     free = 0;
                 }
@@ -300,7 +305,7 @@ namespace Live.Tools
             for (var i = 1; i < steps; i++)
             {
                 var above = new Vector3(from.x, high, from.z) + (ahead * i / steps);
-                var ground = Physics.Raycast(above, Vector3.down, deep, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+                var ground = Physics.Raycast(above, Vector3.down, deep, Solid, QueryTriggerInteraction.Ignore);
                 run = ground ? 0 : run + 1;
                 widest = Mathf.Max(widest, run);
             }
