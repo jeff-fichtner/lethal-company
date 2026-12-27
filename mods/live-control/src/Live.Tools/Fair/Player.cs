@@ -18,6 +18,7 @@ namespace Live.Tools.Fair
         private const int Glances = 4;
         private const float AfterAnAlarm = 40f;
         private const int Alarms = 3;
+        private const float BreathOutside = 12f;
 
         // Fewer places than this to get to: one stands on something.
         private const int Cramped = 40;
@@ -35,6 +36,10 @@ namespace Live.Tools.Fair
 
         // Everything it could get to from that door has been looked at.
         private static bool _workedOut;
+
+        // A monster drove it out of the building.
+        private static bool _fled;
+        private static float _stung = -100;
         private static int _health;
         private static float _checked;
         private static List<GrabbableObject> _carried = new List<GrabbableObject>();
@@ -49,7 +54,7 @@ namespace Live.Tools.Fair
         public static IReadOnlyList<string> Told => Log;
 
         /// <summary>When it means to be aboard, as a part of the day.</summary>
-        public static float Aboard { get; private set; } = 0.62f;
+        public static float Aboard { get; private set; }
 
         /// <summary>Rounds between the ship and the building until the day is over, then waits aboard.</summary>
         /// <param name="enough">What the day has to bring: once that is aboard, no risk is taken for more.</param>
@@ -65,6 +70,7 @@ namespace Live.Tools.Fair
             _glances = 0;
             _alarms = 0;
             _workedOut = false;
+            _fled = false;
             _carried.Clear();
             _health = Here.Me.health;
             Eyes.Begin();
@@ -80,7 +86,11 @@ namespace Live.Tools.Fair
             }
             if (fetch)
             {
-                yield return Errands.Fetch(Tell, Outdoors);
+                yield return Errands.Fetch(Tell, () => Outdoors() ?? (Time.time < _stung + 5 ? "bees" : null));
+                if (Time.time < _stung + 10)
+                {
+                    yield return ToTheShip();
+                }
             }
             var round = 0;
             var emptyRounds = 0;
@@ -94,10 +104,12 @@ namespace Live.Tools.Fair
                     break;
                 }
                 var doors = Eyes.Entrances();
-                var walk = Vector3.Distance(Here.Feet, doors[0].entrancePoint.position) * 1.4f;
-                if (Here.DayPart + (2.6f * walk * DayPerMetre) > Aboard || Here.Me.health < Explorer.Hurt || _alarms > Alarms || emptyRounds > 3)
+                var home = Vector3.Distance(Here.Round.middleOfShipNode.position, doors[0].entrancePoint.position);
+                var walk = (Vector3.Distance(Here.Feet, doors[0].entrancePoint.position) + (1.6f * home)) * 1.4f;
+                if (Here.DayPart + (walk * DayPerMetre) > Aboard || Here.Me.health < Explorer.Hurt || _alarms > Alarms || emptyRounds > 3)
                 {
                     Tell($"stays aboard: {Here.Me.health} health, {_alarms} alarms");
+                    yield return ToTheShip();
                     break;
                 }
                 // The other door for another round, where the first is worked out or watched.
@@ -116,6 +128,16 @@ namespace Live.Tools.Fair
                 {
                     break;
                 }
+                if (_fled && !Here.Me.isInsideFactory && !Here.Me.twoHanded && How(0).Load < Explorer.GoodLoad && _alarms <= Alarms)
+                {
+                    // Most of what lives in there doesn't follow, and has gone elsewhere or let go a moment later.
+                    _fled = false;
+                    Tell("waits outside the door for a moment");
+                    Controls.Stand();
+                    yield return new WaitForSeconds(BreathOutside);
+                    continue;
+                }
+                _fled = false;
                 emptyRounds = Here.Carried.Any(i => i.itemProperties.isScrap) ? 0 : emptyRounds + 1;
                 yield return ToTheShip();
                 var more = Eyes.Inside.Of(Sort.Scrap).Any(s => !Eyes.Inside.GivenUp(s.Id));
@@ -253,6 +275,7 @@ namespace Live.Tools.Fair
                     if (act.Why.Contains(" away, doing"))
                     {
                         _alarms++;
+                        _fled = true;
                     }
                     _watched |= act.Why.Contains("way out") || act.Why.Contains("nothing more");
                     _workedOut = act.Why.Contains("nothing more");
@@ -583,6 +606,10 @@ namespace Live.Tools.Fair
             if (Here.Me.health < _health)
             {
                 Tell($"hurt: {_health} to {Here.Me.health} health; {Near()}");
+                if (!Here.Me.isInsideFactory && Near().Contains("Bees"))
+                {
+                    _stung = Time.time;
+                }
             }
             _health = Here.Me.health;
         }

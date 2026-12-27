@@ -67,6 +67,11 @@ namespace Live.Tools.Fair
                     continue;
                 }
                 yield return Moves.WalkTo(spot.Value, 0.5f, end, stop);
+                if (stop() is string why)
+                {
+                    tell($"leaves the drop ship alone: {why}");
+                    yield break;
+                }
                 yield return Moves.Use(trigger, () => ship.shipDoorsOpened, open, 3);
                 tell($"drop ship at {at}, from {Here.Feet}: {open.Why}");
                 if (open.Ok || !ship.shipLanded || !Here.Alive)
@@ -77,6 +82,11 @@ namespace Live.Tools.Fair
             yield return new WaitForSeconds(2f);
             foreach (var tool in Eyes.Tools(trigger.transform.position, 14))
             {
+                if (stop() is string why)
+                {
+                    tell($"leaves the {tool.itemProperties.itemName} there: {why}");
+                    yield break;
+                }
                 var got = new Outcome();
                 yield return Moves.Grab(tool, got, stop);
                 tell($"fetched {tool.itemProperties.itemName}: {got.Why}");

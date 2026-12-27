@@ -14,7 +14,7 @@ namespace Live.Tools.Fair
         }
 
         [LiveTool("fair_day", "Starts a day's work on the moon the ship stands on. It runs on its own; fair_run tells how it goes.", Fair = true)]
-        public static object Day([Arg("The part of the day by which to be aboard for good")] float aboard = 0.62f, [Arg("The entrance to begin with; 0 is the main one")] int entrance = 0, [Arg("Whether something was ordered that the drop ship brings")] bool fetch = false, [Arg("What the day has to bring: once that much is aboard, no risk is taken for more")] int enough = 9999)
+        public static object Day([Arg("The part of the day by which to be aboard for good")] float aboard = 0.54f, [Arg("The entrance to begin with; 0 is the main one")] int entrance = 0, [Arg("Whether something was ordered that the drop ship brings")] bool fetch = false, [Arg("What the day has to bring: once that much is aboard, no risk is taken for more")] int enough = 9999)
         {
             if (!Here.Landed)
             {

@@ -26,7 +26,7 @@ export async function picture(folder, name) {
   }
 }
 
-export async function playDay({ moon, folder, aboard = 0.62, entrance = 0, fetch = false, enough, tell = console.log, over: whenOver, stranded }) {
+export async function playDay({ moon, folder, aboard = 0.54, entrance = 0, fetch = false, enough, tell = console.log, over: whenOver, stranded }) {
   await call("fair_ship", { act: "fly", moon });
   await call("fair_ship", { act: "land" });
   const landed = await until("landed", 120);

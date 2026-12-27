@@ -2,7 +2,8 @@
 
 // Best first.
 const MOONS = ["Assurance", "Experimentation", "Vow", "March", "Offense"];
-const FAIR = ["clear", "Foggy", "Rainy"];
+// Rain makes quicksand.
+const FAIR = ["clear", "Foggy"];
 const LAMP = "pro flashlight";
 const LAMP_COSTS = 28;
 

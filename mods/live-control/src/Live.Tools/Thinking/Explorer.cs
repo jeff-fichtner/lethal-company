@@ -37,7 +37,7 @@ namespace Live.Tools.Thinking
         public float DoorToShip { get; set; } = 120;
 
         /// <summary>When the player means to be aboard.</summary>
-        public float Aboard { get; set; } = 0.62f;
+        public float Aboard { get; set; } = 0.54f;
 
         public float Now { get; set; }
     }
@@ -102,7 +102,7 @@ namespace Live.Tools.Thinking
         private const float Laden = 1.75f;
 
         // Scrap worth this much is brought aboard before looking further: a death loses it.
-        private const int GoodLoad = 60;
+        public const int GoodLoad = 60;
 
         // Metres worth walking for one more small piece with a good load in the hands.
         private const float Handy = 20;
