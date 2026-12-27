@@ -7,6 +7,7 @@ player's stay as they are.
 | Tools | Do |
 |---|---|
 | `start_session`, `save_game` | Host a game without Steam on one of the bot's saves; save the run as the game does, which is in orbit only |
+| `practice_missed` | After a fair practice day: each piece left in the building, whether the player knew it, and where the way to it leaves the ground it saw. `play/fair-practice.mjs` plays such days in a row, one line each |
 | `game_state`, `surroundings`, `ship`, `where` | Read the run, the moon, the ship as a save would hold it, the room |
 | `events` | What happened since the last call, or as soon as something happens: landings, hours, items, health, deaths, monsters, scrap aboard, credits, quota |
 | `walk_to`, `go_through`, `grab`, `drop_all`, `hold_item`, `use_item`, `use`, `press`, `look_at`, `stop`, `terminal` | Play with the game's own keys, so its rules hold as for a person |
