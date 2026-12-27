@@ -8,7 +8,8 @@ public class FairnessTests
 {
     [Theory]
     [InlineData("Player.cs")]
-
+    [InlineData("Errands.cs")]
+    [InlineData("Hands.cs")]
     public void ThePlayer_ReadsNothingThatKnowsTheWholeBuilding(string file)
     {
         var code = Read(file);

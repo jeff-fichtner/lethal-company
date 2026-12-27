@@ -294,6 +294,27 @@ namespace Live.Tools.Thinking
             return openings;
         }
 
+        /// <summary>Where the floor would go on beside seen ground, within some metres: worth a look from where one stands.</summary>
+        public List<Vector3> Beyond(Vector3 near, float within)
+        {
+            var beyond = new List<Vector3>();
+            foreach (var cell in _cells)
+            {
+                if (Vector3.Distance(cell.Value, near) > within)
+                {
+                    continue;
+                }
+                for (var i = 0; i < Directions.Length; i++)
+                {
+                    if (Neighbour(cell.Key, i) == null)
+                    {
+                        beyond.Add(cell.Value + new Vector3(Directions[i].x * Step, 0, Directions[i].z * Step));
+                    }
+                }
+            }
+            return beyond;
+        }
+
         /// <summary>Whether something is still left to see from a place at an opening.</summary>
         public bool Opens(Vector3 place)
         {

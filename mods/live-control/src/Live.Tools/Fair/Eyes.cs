@@ -22,6 +22,9 @@ namespace Live.Tools.Fair
         private const float ScansEvery = 1.2f;
         private const int Rays = 180;
         private const int NearRays = 16;
+        private const int EdgeRays = 260;
+        private const float EdgesEvery = 0.5f;
+        private const float EdgesWithin = 26f;
         private const float BigStep = 2.4f;
         private const float Flat = 0.6f;
         private const float Farthest = 45f;
@@ -47,6 +50,8 @@ namespace Live.Tools.Fair
 
         private static Known? _inside;
         private static Known? _outside;
+        private static List<Numbers> _edges = new List<Numbers>();
+        private static float _edged;
         private static float _looked;
         private static float _read;
         private static float _scanned;
@@ -77,12 +82,20 @@ namespace Live.Tools.Fair
             _inside = new Known(Steps);
             _outside = new Known(Steps);
             _read = 0;
+            _edged = 0;
+            _edges.Clear();
             _turrets.Clear();
             Riding = false;
         }
 
         /// <summary>What was known at the end of the last day, for looking at a practice day afterwards.</summary>
-        internal static Known? Last { get; private set; }
+        internal static Known? Last
+        {
+            get => _inside ?? _last;
+            private set => _last = value;
+        }
+
+        private static Known? _last;
 
         public static void End()
         {
@@ -252,6 +265,22 @@ namespace Live.Tools.Fair
                 var across = (float)Dice.NextDouble();
                 var up = Mathf.Pow((float)Dice.NextDouble(), 1.4f);
                 Touch(known, view.ViewportPointToRay(new Vector3(across, up, 0)), Farthest);
+            }
+            // Where seen floor ends, the eye goes on along it.
+            if (Time.time > _edged + EdgesEvery)
+            {
+                _edged = Time.time;
+                _edges = known.Ground.Beyond(Of(Here.Feet), EdgesWithin);
+            }
+            for (var i = 0; i < EdgeRays && _edges.Count > 0; i++)
+            {
+                var spot = Of(_edges[Dice.Next(_edges.Count)]);
+                var way = spot - camera.position;
+                var shown = view.WorldToViewportPoint(spot);
+                if (shown.z > 0 && shown.x > 0 && shown.x < 1 && shown.y > 0 && shown.y < 1)
+                {
+                    Touch(known, new Ray(camera.position, way), way.magnitude + 0.6f);
+                }
             }
             // The floor one stands on, a big step around: one knows it without looking down.
             for (var i = 0; i < NearRays; i++)
