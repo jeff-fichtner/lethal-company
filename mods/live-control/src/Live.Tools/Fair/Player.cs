@@ -21,10 +21,13 @@ namespace Live.Tools.Fair
         private const float BreathOutside = 12f;
 
         // As many ends of seen floor in one direction are worth a stop for a look.
-        private const int Worth = 3;
+        private const int Worth = 6;
 
         // Fewer places than this to get to: one stands on something.
         private const int Cramped = 40;
+
+        // Aboard this near to the end of the day, it stays there: the ship's door is shut behind it.
+        private const float LastTrip = 0.12f;
 
         // Metres a second, ladders and doors on the way included.
         private const float SlowestWalk = 1.8f;
@@ -122,6 +125,7 @@ namespace Live.Tools.Fair
                 // The other door for another round, where the first is worked out or watched.
                 var door = doors.FirstOrDefault(d => d.entranceId == entrance) ?? doors[0];
                 var went = new Outcome();
+                yield return Hands.ShipDoor(open: true);
                 yield return Outside(() => Moves.GoThrough(door, went, Outdoors), went);
                 Tell($"round {++round}: through entrance {door.entranceId}: {went.Ok} {went.Why}");
                 if (went.Ok)
@@ -502,6 +506,10 @@ namespace Live.Tools.Fair
             }
             if (Here.OnShip)
             {
+                if (Here.DayPart > Aboard - LastTrip || Eyes.Known.Of(Sort.Monster).Any(m => m.At > Time.time - 60 && Nature.Of(m.Name, m.Doing).answer != Response.Avoid))
+                {
+                    yield return Hands.ShipDoor(open: false);
+                }
                 yield return Hands.DropScrap(end);
                 yield return Hands.Charge(new Outcome());
                 Tell($"aboard at {Here.ClockText()}, the ship holds {Here.Stored.Sum(i => i.scrapValue)}");

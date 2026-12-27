@@ -107,6 +107,38 @@ namespace Live.Tools
             return breaks.Count == 0 ? $"but the monsters' way is whole, {corners.Length} corners" : string.Join(" & ", breaks);
         }
 
+        [LiveTool("practice_breaks", "Where the building's walkable map falls apart: the places nearest to each other on the main entrance's part and on the rest, and what stands between them.")]
+        public static object Breaks()
+        {
+            var entrance = Object.FindObjectsByType<EntranceTeleport>(FindObjectsSortMode.None).First(e => !e.isEntranceToBuilding && e.entranceId == 0).entrancePoint.position;
+            var start = Paths.Floor(entrance) ?? throw new ToolException("No floor at the entrance");
+            var map = NavMesh.CalculateTriangulation();
+            var path = new NavMeshPath();
+            var spots = Enumerable.Range(0, map.areas.Length)
+                .Select(i => (map.vertices[map.indices[3 * i]] + map.vertices[map.indices[(3 * i) + 1]] + map.vertices[map.indices[(3 * i) + 2]]) / 3)
+                .Concat(map.vertices)
+                .Where(p => p.y < -80)
+                .GroupBy(p => (Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.y), Mathf.RoundToInt(p.z)))
+                .Select(g => g.First())
+                .Select(p => (place: p, near: NavMesh.CalculatePath(start, p, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete))
+                .ToList();
+            var here = spots.Where(s => s.near).Select(s => s.place).ToList();
+            var there = spots.Where(s => !s.near).Select(s => s.place).ToList();
+            return new
+            {
+                here = here.Count,
+                there = there.Count,
+                breaks = there
+                    .Select(t => (t, h: here.OrderBy(h => Vector3.Distance(h, t)).First()))
+                    .Where(b => Vector3.Distance(b.t, b.h) < 7)
+                    .OrderBy(b => Vector3.Distance(b.t, b.h))
+                    .GroupBy(b => (Mathf.RoundToInt(b.t.x / 8), Mathf.RoundToInt(b.t.y / 4), Mathf.RoundToInt(b.t.z / 8)))
+                    .Select(g => g.First())
+                    .Take(12)
+                    .Select(b => $"{Place(b.h)} to {Place(b.t)}: {Vector3.Distance(b.h, b.t):0.0} m, up {b.t.y - b.h.y:0.0}, between them {string.Join(", ", Physics.RaycastAll(b.h + (Vector3.up * 1.2f), b.t - b.h, Vector3.Distance(b.h, b.t), ~0, QueryTriggerInteraction.Collide).OrderBy(r => r.distance).Take(5).Select(r => $"{r.collider.transform.parent?.name}/{r.collider.name}/{LayerMask.LayerToName(r.collider.gameObject.layer)}"))}"),
+            };
+        }
+
         /// <summary>The square metres of the building's floor, by the kind of ground.</summary>
         private static string FloorArea()
         {

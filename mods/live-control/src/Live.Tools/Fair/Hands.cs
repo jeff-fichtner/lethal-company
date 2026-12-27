@@ -75,6 +75,24 @@ namespace Live.Tools.Fair
             yield return Moves.Use(trigger, () => lamp.insertedBattery.charge > Full, end, 5);
         }
 
+        /// <summary>Aboard: opens or shuts the ship's door, by the buttons beside it. Shut, it keeps everything out for as long as its power lasts.</summary>
+        public static IEnumerator ShipDoor(bool open)
+        {
+            if (!Here.OnShip || Here.Round.hangarDoorsClosed != open)
+            {
+                yield break;
+            }
+            var button = Eyes.Trigger(open ? "Open door" : "Close door", 25);
+            if (button == null)
+            {
+                yield break;
+            }
+            // Before the button, on the ship's floor: it hangs beside the door's inner side.
+            var at = button.transform.position;
+            yield return Moves.WalkStraight(new Vector3(at.x + 1.1f, Here.Feet.y, at.z + 0.4f), 0.5f, new Outcome(), 5);
+            yield return Moves.Use(button, () => Here.Round.hangarDoorsClosed != open, new Outcome(), 4);
+        }
+
         private static Vector3 FreeSpot()
         {
             var middle = Here.Round.middleOfShipNode.position;

@@ -42,9 +42,9 @@ public class ExplorerTests
     [Fact]
     public void GoodLoad_GoesAboardBeforeLookingFurther()
     {
-        Assert.Equal(Deed.Explore, Explorer.Next(Facility(), new Self { Load = 30, FreeSlots = 3 }).Deed);
-        Assert.Equal(Deed.GoOut, Explorer.Next(Facility(), new Self { Load = 64, FreeSlots = 3 }).Deed);
-        Assert.Equal(Deed.Take, Explorer.Next(Facility(KnownTests.Piece(2, 4, 4)), new Self { Load = 64, FreeSlots = 3 }).Deed);
+        Assert.Equal(Deed.Explore, Explorer.Next(Facility(), new Self { Load = 64, FreeSlots = 3 }).Deed);
+        Assert.Equal(Deed.GoOut, Explorer.Next(Facility(), new Self { Load = 114, FreeSlots = 3 }).Deed);
+        Assert.Equal(Deed.Take, Explorer.Next(Facility(KnownTests.Piece(2, 4, 4)), new Self { Load = 114, FreeSlots = 3 }).Deed);
     }
 
     [Fact]
@@ -130,6 +130,15 @@ public class ExplorerTests
         var known = Facility(big);
         known.Scanned(1, 0);
         Assert.Equal((Deed.Take, 1), (Explorer.Next(known, new Self()).Deed, Explorer.Next(known, new Self()).Thing!.Id));
+    }
+
+    [Theory]
+    [InlineData(1.2f)]
+    [InlineData(2.4f)]
+    public void PieceOnAShelf_IsTaken(float height)
+    {
+        var piece = new Thing(1, Sort.Scrap, "bolt", new Vector3(3, height, 3), 16);
+        Assert.Equal(Deed.Take, Explorer.Next(Facility(piece), new Self()).Deed);
     }
 
     [Fact]

@@ -621,9 +621,15 @@ namespace Live.Tools
             for (var turn = 0; turn < 360; turn += 30)
             {
                 var ahead = Quaternion.Euler(0, turn, 0) * Vector3.forward;
-                if (Pit(feet + (ahead * 0.8f)) || Pit(feet + (ahead * 1.6f)) || Pit(feet + (ahead * 2.4f)))
+                // Behind a wall there is nothing, and nobody falls into it.
+                var chest = feet + (Vector3.up * 0.9f);
+                var open = Physics.Raycast(chest, ahead, out var wall, 2.4f, WalkableMap.Solid & ~LayerMask.GetMask("Railing"), QueryTriggerInteraction.Ignore) ? wall.distance : 3f;
+                foreach (var far in new[] { 0.8f, 1.6f, 2.4f })
                 {
-                    return true;
+                    if (far < open && Pit(feet + (ahead * far)))
+                    {
+                        return true;
+                    }
                 }
             }
             return false;

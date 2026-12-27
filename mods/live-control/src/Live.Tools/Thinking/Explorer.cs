@@ -101,8 +101,12 @@ namespace Live.Tools.Thinking
         // Heavier than this, it goes home.
         private const float Laden = 1.75f;
 
-        // Scrap worth this much is brought aboard before looking further: a death loses it.
+        // With a piece for both hands, a load worth this much is worth the way home.
         public const int GoodLoad = 60;
+
+        // Scrap worth this much is brought aboard before looking further: a death loses it, and the way there and back
+        // takes a third of the day.
+        private const int FullLoad = 110;
 
         // Metres worth walking for one more small piece with a good load in the hands.
         private const float Handy = 20;
@@ -145,6 +149,9 @@ namespace Live.Tools.Thinking
 
         // Doors and stairs lead on like an opening this wide.
         private const float Wide = 10;
+
+        // As high as a piece may lie above the floor to be in reach.
+        private const float Shelf = 2.6f;
 
         // An opening the eye goes this deep into is a passage, however narrow and near the way walked.
         private const float Deep = 5;
@@ -199,18 +206,19 @@ namespace Live.Tools.Thinking
                 .Select(e => ground.Walk(e.Place))
                 .FirstOrDefault();
             // Metres one can still walk before one has to be at the ship, the load slowing the way home.
-            var left = ((self.Aboard - self.DayPart) / self.DayPerMetre) - (((home ?? 60) + self.DoorToShip) * self.Weight);
+            var inside = ((self.Aboard - self.DayPart) / self.DayPerMetre) - (self.DoorToShip * self.Weight);
+            var left = inside - ((home ?? 60) * self.Weight);
             if (left <= 0)
             {
-                return Out(known, self, "it is time to go back") ?? Look(known, self, ground, float.PositiveInfinity) ?? Lost();
+                return Out(known, self, "it is time to go back") ?? Look(known, self, ground) ?? Lost();
             }
             if (self.Health < Hurt)
             {
-                return Out(known, self, $"only {self.Health} health") ?? Look(known, self, ground, float.PositiveInfinity) ?? Lost();
+                return Out(known, self, $"only {self.Health} health") ?? Look(known, self, ground) ?? Lost();
             }
             if (self.FreeSlots == 0 || self.BothHands || self.Weight > Laden)
             {
-                return Out(known, self, "it can't carry more") ?? Look(known, self, ground, float.PositiveInfinity) ?? Lost();
+                return Out(known, self, "it can't carry more") ?? Look(known, self, ground) ?? Lost();
             }
             var slow = FromSlow(known, self, ground);
             if (slow != null)
@@ -218,15 +226,19 @@ namespace Live.Tools.Thinking
                 return slow;
             }
             var back = Backs(known, self);
-            var opening = Look(known, self, ground, left / 2, back);
+            var nearest = known.Of(Sort.Exit).Where(e => ground.To(e.Place) != null).OrderBy(e => ground.To(e.Place)).FirstOrDefault();
+            var fromExit = nearest == null ? null : known.Ground.From(nearest.Place, self.BothHands, dangers);
+            var opening = Look(known, self, ground, InTime, back);
             var pieces = known.Of(Sort.Scrap)
-                .Where(s => !known.GivenUp(s.Id) && !Guarded(known, s, self.Now) && !UnderFire(known, s.Place) && back(s.Place))
-                .Select(s => (thing: s, metres: ground.To(s.Place)))
-                .Where(s => s.metres < left / 2 && !Barred(ground, s.thing.Place))
+                .Where(s => !known.GivenUp(s.Id) && !Guarded(known, s, self.Now))
+                .Select(s => (thing: s, foot: Foot(ground, s.Place)))
+                .Where(s => !UnderFire(known, s.foot) && back(s.foot))
+                .Select(s => (s.thing, s.foot, metres: ground.To(s.foot)))
+                .Where(s => InTime(s.foot, s.metres) && !Barred(ground, s.foot))
                 .Select(s => (s.thing, metres: s.metres ?? 0, score: (s.metres ?? 0) / MathF.Sqrt(Worth(s.thing))))
                 .OrderBy(s => s.score)
                 .ToList();
-            var laden = self.Load >= GoodLoad;
+            var laden = self.Load >= FullLoad;
             var small = pieces.Where(s => !s.thing.TwoHanded && (!laden || s.metres < Handy)).Select(s => s.thing).FirstOrDefault();
             if (small != null)
             {
@@ -247,6 +259,26 @@ namespace Live.Tools.Thinking
                 return opening;
             }
             return Out(known, self, "nothing more to find") ?? Lost();
+
+            // Whether one gets there and from there home in the time left.
+            bool InTime(Vector3 place, float? metres)
+            {
+                return metres != null && metres + ((fromExit?.Walk(place) ?? (metres + (home ?? 60))) * self.Weight) < inside;
+            }
+        }
+
+        /// <summary>The ground below a piece: on a shelf or a machine it lies higher than the ground one stands on.</summary>
+        private static Vector3 Foot(KnownGround.Distances ground, Vector3 piece)
+        {
+            for (var down = 0f; down <= Shelf; down += 0.8f)
+            {
+                var foot = piece - (Vector3.UnitY * down);
+                if (ground.To(foot) != null)
+                {
+                    return foot;
+                }
+            }
+            return piece;
         }
 
         private static int Worth(Thing piece)
@@ -389,7 +421,7 @@ namespace Live.Tools.Thinking
                 .ToList();
         }
 
-        private static Act? Look(Known known, Self self, KnownGround.Distances ground, float most, Func<Vector3, bool>? back = null)
+        private static Act? Look(Known known, Self self, KnownGround.Distances ground, Func<Vector3, float?, bool>? inTime = null, Func<Vector3, bool>? back = null)
         {
             var openings = known.Ground.Openings()
                 .Select(o => (o.place, o.size, leads: o.stairs || known.Ground.Depth(o.place) > Deep))
@@ -401,7 +433,7 @@ namespace Live.Tools.Thinking
                 .Concat(known.Of(Sort.Lift)
                     .Where(l => !known.GivenUp(l.Id))
                     .Select(l => (place: l.Place, metres: ground.To(l.Place), size: 1f, door: (Thing?)l, leads: true)))
-                .Where(o => o.metres < most && !Barred(ground, o.place) && !UnderFire(known, o.place) && (back == null || back(o.place)))
+                .Where(o => o.metres != null && (inTime == null || inTime(o.place, o.metres)) && !Barred(ground, o.place) && !UnderFire(known, o.place) && (back == null || back(o.place)))
                 // Wide openings lead on, small ones are mostly corners of a room already seen; the nearest first keeps the way short.
                 // Another floor comes once this one is done.
                 .OrderBy(o => o.door?.Sort == Sort.Lift)
