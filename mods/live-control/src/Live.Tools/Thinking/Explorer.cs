@@ -95,6 +95,9 @@ namespace Live.Tools.Thinking
         // What a piece nobody scanned is likely worth.
         private const int Unscanned = 35;
 
+        // Metres worth walking past an opening of one place for a wide one.
+        private const float Corner = 60f;
+
         /// <summary>The danger to deal with now, or null when the errand can go on.</summary>
         public static Act? Alarm(Known known, Self self)
         {
@@ -112,6 +115,7 @@ namespace Live.Tools.Thinking
                     case Response.Stare when !monster.Heard: return new Act(Deed.Stare, why, monster);
                     case Response.Glance when !monster.Heard: return new Act(Deed.Glance, why, monster);
                     case Response.Freeze when !monster.Heard: return new Act(Deed.Freeze, why, monster);
+                    case Response.StepAway: return Hide(known, self, monster, why);
                     case Response.Leave: return Out(known, self, why) ?? Hide(known, self, monster, why);
                 }
             }
@@ -184,18 +188,18 @@ namespace Live.Tools.Thinking
         private static Act? Look(Known known, Self self, KnownGround.Distances ground, float most)
         {
             var openings = known.Ground.Openings()
-                .Select(o => (o.place, metres: ground.To(o.place), size: MathF.Min(o.size, 8), door: (Thing?)null))
+                .Select(o => (o.place, metres: ground.To(o.place), size: (float)o.size, door: (Thing?)null))
                 .Concat(known.Of(Sort.Door)
                     .Where(d => d.Doing == 0 && !known.GivenUp(d.Id))
-                    .Select(d => (d.Place, metres: ground.To(d.Place), size: 3f, door: (Thing?)d)))
+                    .Select(d => (d.Place, metres: ground.To(d.Place), size: 8f, door: (Thing?)d)))
                 .Concat(known.Of(Sort.Lift)
                     .Where(l => !known.GivenUp(l.Id))
                     .Select(l => (l.Place, metres: ground.To(l.Place), size: 1f, door: (Thing?)l)))
                 .Where(o => o.metres < most)
-                // Wide openings lead on; the nearest first keeps the way short.
+                // Wide openings lead on, small ones are mostly corners of a room already seen; the nearest first keeps the way short.
                 // Another floor comes once this one is done.
                 .OrderBy(o => o.door?.Sort == Sort.Lift)
-                .ThenBy(o => o.metres - (o.size * 1.5f))
+                .ThenBy(o => o.metres + (Corner / o.size))
                 .ToList();
             if (openings.Count == 0)
             {

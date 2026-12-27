@@ -104,6 +104,52 @@ namespace Live.Tools.Fair
             return Known.Find(id) == null ? null : _doors.FirstOrDefault(d => d != null && d.GetInstanceID() == id);
         }
 
+        /// <summary>The building's doors on the player's side: outside, a moon's doors are common knowledge; inside, those noticed.</summary>
+        public static List<EntranceTeleport> Entrances()
+        {
+            return Moves.Doors().Where(d => !Here.Me.isInsideFactory || Known.Find(d.entranceId + 1) != null).ToList();
+        }
+
+        /// <summary>A part of the ship, or what stands open on the way to it: the charger, the drop ship, the Company's desk.</summary>
+        public static T? Fixture<T>() where T : Component
+        {
+            return Object.FindObjectOfType<T>();
+        }
+
+        public static InteractTrigger? Ladder(float within)
+        {
+            return Near(t => t.isLadder, within);
+        }
+
+        /// <summary>A trigger one stands before, by the words that show when looking at it.</summary>
+        public static InteractTrigger? Trigger(string words, float within)
+        {
+            return Near(t => t.hoverTip != null && t.hoverTip.IndexOf(words, StringComparison.OrdinalIgnoreCase) >= 0, within);
+        }
+
+        private static InteractTrigger? Near(Func<InteractTrigger, bool> isIt, float within)
+        {
+            return Object.FindObjectsByType<InteractTrigger>(FindObjectsSortMode.None)
+                .Where(t => isIt(t) && Vector3.Distance(t.transform.position, Here.Feet) < within)
+                .OrderBy(t => Vector3.Distance(t.transform.position, Here.Feet))
+                .FirstOrDefault();
+        }
+
+        /// <summary>Tools lying about in the open, within a few steps of a place.</summary>
+        public static List<GrabbableObject> Tools(Vector3 near, float within)
+        {
+            return Object.FindObjectsByType<GrabbableObject>(FindObjectsSortMode.None)
+                .Where(i => !i.itemProperties.isScrap && !i.isHeld && !i.deactivated && !i.isInFactory && (i is FlashlightItem || i is Shovel) && Vector3.Distance(i.transform.position, near) < within)
+                .OrderBy(i => Vector3.Distance(i.transform.position, Here.Feet))
+                .ToList();
+        }
+
+        /// <summary>The elevator, once noticed.</summary>
+        public static Lift? Elevator(int id)
+        {
+            return _lift == null || Known.Find(id) == null ? null : new Lift(_lift);
+        }
+
         /// <summary>Once a frame.</summary>
         public static void Tick()
         {

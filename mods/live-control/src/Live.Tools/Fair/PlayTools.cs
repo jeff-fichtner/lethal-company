@@ -14,13 +14,24 @@ namespace Live.Tools.Fair
         }
 
         [LiveTool("fair_day", "Starts a day's work on the moon the ship stands on. It runs on its own; fair_run tells how it goes.", Fair = true)]
-        public static object Day([Arg("The part of the day by which to be aboard for good")] float aboard = 0.62f, [Arg("The entrance to begin with; 0 is the main one")] int entrance = 0)
+        public static object Day([Arg("The part of the day by which to be aboard for good")] float aboard = 0.62f, [Arg("The entrance to begin with; 0 is the main one")] int entrance = 0, [Arg("Whether something was ordered that the drop ship brings")] bool fetch = false)
         {
             if (!Here.Landed)
             {
                 throw new ToolException("The ship stands on no moon");
             }
-            Controls.Body.StartCoroutine(Player.Day(aboard, entrance));
+            Controls.Body.StartCoroutine(Player.Day(aboard, entrance, fetch));
+            return new { started = Player.Busy };
+        }
+
+        [LiveTool("fair_sell", "At the Company: carries scrap to the counter that brings the credits wanted, and rings. It runs on its own; fair_run tells how it goes.", Fair = true)]
+        public static object Sell([Arg("The credits to bring in; more than everything is worth sells everything")] int wanted)
+        {
+            if (!Here.Landed || Eyes.Fixture<DepositItemsDesk>() == null)
+            {
+                throw new ToolException("The ship doesn't stand at the Company");
+            }
+            Controls.Body.StartCoroutine(Player.Sell(wanted));
             return new { started = Player.Busy };
         }
 
@@ -64,6 +75,7 @@ namespace Live.Tools.Fair
                 inside = me.isInsideFactory,
                 carries = Here.Carried.Select(i => $"{i.itemProperties.itemName} ({i.scrapValue})"),
                 ship = new { count = Here.Stored.Count, value = Here.Stored.Sum(i => i.scrapValue) },
+                tools = Eyes.Tools(round.middleOfShipNode.position, 9).Where(t => t.isInShipRoom).Concat(Here.Carried.Where(i => !i.itemProperties.isScrap)).Select(i => i.itemProperties.itemName),
                 ground = Eyes.Open ? Eyes.Inside.Ground.Count : 0,
                 told = Player.Told.Skip(from),
                 lines = Player.Told.Count,

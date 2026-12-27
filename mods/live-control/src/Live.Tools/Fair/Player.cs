@@ -23,6 +23,7 @@ namespace Live.Tools.Fair
         private static float _glanced;
         private static int _glances;
         private static int _alarms;
+        private static int _health;
         private static float _checked;
         private static string? _reason;
 
@@ -34,7 +35,7 @@ namespace Live.Tools.Fair
         public static float Aboard { get; private set; } = 0.62f;
 
         /// <summary>Rounds between the ship and the building until the day is over, then waits aboard.</summary>
-        public static IEnumerator Day(float aboard, int entrance)
+        public static IEnumerator Day(float aboard, int entrance, bool fetch)
         {
             if (Busy)
             {
@@ -45,17 +46,27 @@ namespace Live.Tools.Fair
             Log.Clear();
             _glances = 0;
             _alarms = 0;
+            _health = Here.Me.health;
             Eyes.Begin();
             if (Here.Me.isInsideFactory)
             {
                 yield return Indoors(Here.Round.currentLevel.planetHasTime ? 150 : 0);
                 yield return ToTheShip();
             }
+            if (Here.OnShip)
+            {
+                yield return Errands.Equip(Tell);
+                yield return Hands.Charge(new Outcome());
+            }
+            if (fetch)
+            {
+                yield return Errands.Fetch(Tell, Outdoors);
+            }
             var round = 0;
             var emptyRounds = 0;
             while (Here.Alive && Here.Landed)
             {
-                var doors = Moves.Doors();
+                var doors = Eyes.Entrances();
                 var walk = Vector3.Distance(Here.Feet, doors[0].entrancePoint.position) * 1.4f;
                 if (Here.DayPart + (2.6f * walk * DayPerMetre) > Aboard || Here.Me.health < 40 || _alarms > Alarms || emptyRounds > 1)
                 {
@@ -70,7 +81,8 @@ namespace Live.Tools.Fair
                 if (went.Ok)
                 {
                     Eyes.CameThrough(door.entranceId);
-                    yield return new WaitForSeconds(1f);
+                    yield return new WaitForSeconds(0.6f);
+                    yield return Hands.Light(true);
                     yield return Indoors(Vector3.Distance(door.entrancePoint.position, Here.Round.middleOfShipNode.position) * 1.3f);
                 }
                 if (!Here.Alive)
@@ -83,6 +95,24 @@ namespace Live.Tools.Fair
             }
             Tell(Here.Me.isPlayerDead ? $"died: {Here.Me.causeOfDeath}" : "the day's work is done");
             Moves.Quiet = false;
+            Controls.LetGo();
+            Eyes.End();
+            Busy = false;
+        }
+
+        /// <summary>At the Company: sells what brings the credits wanted.</summary>
+        public static IEnumerator Sell(int wanted)
+        {
+            if (Busy)
+            {
+                throw new Protocol.ToolException("A fair day is already on");
+            }
+            Busy = true;
+            Log.Clear();
+            _health = Here.Me.health;
+            Eyes.Begin();
+            yield return Errands.Sell(wanted, Tell);
+            Tell(Here.Me.isPlayerDead ? $"died: {Here.Me.causeOfDeath}" : "the selling is done");
             Controls.LetGo();
             Eyes.End();
             Busy = false;
@@ -183,7 +213,7 @@ namespace Live.Tools.Fair
                     {
                         _alarms++;
                     }
-                    var exit = Moves.Doors().FirstOrDefault(d => d.entranceId == act.Thing!.Id - 1);
+                    var exit = Eyes.Entrances().FirstOrDefault(d => d.entranceId == act.Thing!.Id - 1);
                     if (exit == null)
                     {
                         known.Forget(act.Thing!.Id);
@@ -253,30 +283,52 @@ namespace Live.Tools.Fair
 
         private static IEnumerator Ride(Act act, Outcome end)
         {
-            var lift = RoundManager.Instance.currentMineshaftElevator;
-            var down = lift.elevatorMovingDown;
-            var walk = new Outcome();
-            yield return Moves.WalkTo(Eyes.Of(act.Place!.Value), 2.2f, walk);
-            yield return Moves.WalkStraight(lift.elevatorInsidePoint.position, 0.5f, walk, 5);
-            var button = lift.GetComponentsInChildren<InteractTrigger>().OrderBy(t => Vector3.Distance(t.transform.position, Here.Feet)).FirstOrDefault();
-            if (button == null)
+            var lift = Eyes.Elevator(act.Thing!.Id);
+            if (lift == null)
             {
-                end.Failed("no button in reach");
+                end.Failed("the elevator is out of sight");
                 yield break;
             }
-            yield return Moves.Use(button, () => lift.elevatorMovingDown != down || !lift.elevatorFinishedMoving, end, 5);
-            var until = Time.time + 40;
-            yield return new WaitForSeconds(1f);
-            while (Here.Alive && Time.time < until && !lift.elevatorFinishedMoving)
+            var walk = new Outcome();
+            yield return Moves.WalkTo(lift.Landing, 2.5f, walk);
+            if (!lift.Here && !lift.Moves)
+            {
+                var call = lift.Call;
+                if (call == null)
+                {
+                    end.Failed("no button to call it in reach");
+                    Eyes.Known.GiveUp(act.Thing.Id);
+                    yield break;
+                }
+                yield return Moves.Use(call, () => lift.Moves, new Outcome(), 5);
+            }
+            yield return Standing(() => !lift.Here, 40);
+            yield return Moves.WalkStraight(lift.Cabin, 0.5f, walk, 5);
+            var button = lift.Button;
+            if (!walk.Ok || button == null)
+            {
+                end.Failed(button == null ? "no button in the cabin" : $"not in the cabin: {walk.Why}");
+                Eyes.Known.GiveUp(act.Thing.Id);
+                yield break;
+            }
+            yield return new WaitForSeconds(0.5f);
+            yield return Moves.Use(button, () => lift.Moves, end, 6);
+            yield return Standing(() => lift.Moves, 40);
+            yield return new WaitForSeconds(1.5f);
+            // Where it came from is worked through: the elevator leads nowhere new any more.
+            Eyes.Known.GiveUp(act.Thing.Id);
+            Eyes.Known.Ground.Changed();
+            yield return LookAround();
+        }
+
+        private static IEnumerator Standing(Func<bool> wait, float limit)
+        {
+            Controls.Stand();
+            var until = Time.time + limit;
+            while (Here.Alive && Time.time < until && wait())
             {
                 yield return null;
             }
-            yield return new WaitForSeconds(1.5f);
-            if (end.Ok && !lift.elevatorMovingDown)
-            {
-                Eyes.Known.GiveUp(act.Thing!.Id);
-            }
-            yield return LookAround();
         }
 
         private static IEnumerator LookAround()
@@ -307,7 +359,8 @@ namespace Live.Tools.Fair
             }
             if (Here.OnShip)
             {
-                yield return Moves.DropAll(end);
+                yield return Hands.DropScrap(end);
+                yield return Hands.Charge(new Outcome());
                 Tell($"aboard at {Here.ClockText()}, the ship holds {Here.Stored.Sum(i => i.scrapValue)}");
             }
             else
@@ -382,6 +435,23 @@ namespace Live.Tools.Fair
                 Aboard = Aboard,
                 Now = Time.time,
             };
+        }
+
+        /// <summary>Once a frame: writes down what hurt.</summary>
+        public static void Tick()
+        {
+            if (!Busy || !Eyes.Open || Here.Me.health == _health)
+            {
+                return;
+            }
+            if (Here.Me.health < _health)
+            {
+                var near = Eyes.Known.Of(Sort.Monster)
+                    .Where(m => m.At > Time.time - 10)
+                    .Select(m => $"{m.Name} {Vector3.Distance(Eyes.Of(m.Place), Here.Feet):0} m, doing {m.Doing}");
+                Tell($"hurt: {_health} to {Here.Me.health} health; {string.Join("; ", near.DefaultIfEmpty("nothing in sight"))}");
+            }
+            _health = Here.Me.health;
         }
 
         private static void Tell(string what)

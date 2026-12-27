@@ -26,14 +26,14 @@ export async function picture(folder, name) {
   }
 }
 
-export async function playDay({ moon, folder, aboard = 0.62, entrance = 0, tell = console.log }) {
+export async function playDay({ moon, folder, aboard = 0.62, entrance = 0, fetch = false, tell = console.log }) {
   await call("fair_ship", { act: "fly", moon });
   await call("fair_ship", { act: "land" });
   const landed = await until("landed", 120);
   tell(`landed on ${landed.moon} at ${landed.time}`);
   await pause(4);
   await picture(folder, "1-landed");
-  await call("fair_day", { aboard, entrance });
+  await call("fair_day", { aboard, entrance, fetch });
   let line = 0;
   let shots = 1;
   let shotAt = Date.now();
@@ -61,10 +61,10 @@ export async function playDay({ moon, folder, aboard = 0.62, entrance = 0, tell 
 }
 
 if (process.argv[1].endsWith("fair-day.mjs")) {
-  const [moon, folder, aboard, entrance] = process.argv.slice(2);
+  const [moon, folder, aboard, entrance, fetch] = process.argv.slice(2);
   if (!moon) {
     throw new Error("Which moon? node fair-day.mjs experimentation");
   }
-  const { told, ...end } = await playDay({ moon, folder, aboard: aboard ? Number(aboard) : undefined, entrance: entrance ? Number(entrance) : undefined });
+  const { told, ...end } = await playDay({ moon, folder, aboard: aboard ? Number(aboard) : undefined, entrance: entrance ? Number(entrance) : undefined, fetch: fetch === "fetch" });
   console.log(JSON.stringify(end));
 }

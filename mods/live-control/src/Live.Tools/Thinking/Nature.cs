@@ -22,6 +22,9 @@ namespace Live.Tools.Thinking
 
         /// <summary>It is blind and hears: walk ducked.</summary>
         Hush,
+
+        /// <summary>Slow, and deadly to touch: step out of its way, stay in the building.</summary>
+        StepAway,
     }
 
     /// <summary>How each monster behaves, as every player learns it over some games. Names are the game's own.</summary>
@@ -40,7 +43,7 @@ namespace Live.Tools.Thinking
                 case "Centipede": return (Response.Leave, doing > 1 ? 10 : 0, 4);
                 case "Hoarding bug": return (Response.Leave, doing == 2 ? 14 : 0, 3);
                 case "Puffer": return (Response.Avoid, 0, 5);
-                case "Blob": return (Response.Avoid, 0, 5);
+                case "Blob": return (Response.StepAway, 4, 5);
                 case "Jester": return (Response.Leave, doing > 0 ? 200 : 0, 8);
                 case "Girl": return (Response.Leave, 60, 0);
                 case "Nutcracker": return doing == 1 ? (Response.Freeze, 20, 12) : (Response.Leave, doing == 2 ? 30 : 12, 12);
@@ -80,8 +83,8 @@ namespace Live.Tools.Thinking
             {
                 return null;
             }
-            var berth = Of(thing.Name, thing.Doing).berth;
-            return berth > 0 ? new Danger(thing.Name, thing.Place, berth, 6) : (Danger?)null;
+            var (answer, _, berth) = Of(thing.Name, thing.Doing);
+            return berth > 0 ? new Danger(thing.Name, thing.Place, berth, answer == Response.StepAway ? 60 : 6) : (Danger?)null;
         }
     }
 }

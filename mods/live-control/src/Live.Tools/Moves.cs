@@ -712,7 +712,7 @@ namespace Live.Tools
             yield return new WaitForSeconds(0.2f);
         }
 
-        private static IEnumerator Climb(InteractTrigger ladder, bool up)
+        public static IEnumerator Climb(InteractTrigger ladder, bool up)
         {
             Controls.Stand();
             if (!Here.Me.isClimbingLadder)

@@ -1,0 +1,214 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Live.Tools.Thinking;
+using UnityEngine;
+
+namespace Live.Tools.Fair
+{
+    /// <summary>Work outside the building: fetching what was ordered, and selling at the Company.</summary>
+    internal static class Errands
+    {
+        // The Company's moon has no walkable map, and the ship stands in the same place every time: out of its door, along
+        // the deck, off it beside the ladder, around the containers to the counter.
+        private static readonly Vector3[] Down =
+        {
+            new Vector3(-1f, 0, -14), new Vector3(-7.2f, 0, -14), new Vector3(-7.2f, 0, -17.4f), new Vector3(-5.4f, 0, -17.5f),
+            new Vector3(-5.3f, 0, -21), new Vector3(-14, 0, -24), new Vector3(-27, 0, -31.2f),
+        };
+
+        // To the ship's ladder from its side: a crate stands before it.
+        private static readonly Vector3 Beside = new Vector3(-7.1f, 0, -21);
+        private static readonly Vector3 Foot = new Vector3(-7.1f, 0, -17.5f);
+
+        /// <summary>Takes the tools lying aboard along.</summary>
+        public static IEnumerator Equip(Action<string> tell)
+        {
+            foreach (var tool in Eyes.Tools(Here.Round.middleOfShipNode.position, 9).Where(t => t.isInShipRoom))
+            {
+                if (Here.FreeSlots < 2 || Here.Carried.Any(c => c.GetType() == tool.GetType()))
+                {
+                    continue;
+                }
+                var end = new Outcome();
+                yield return Moves.Grab(tool, end);
+                tell($"takes the {tool.itemProperties.itemName} along: {end.Why}");
+            }
+        }
+
+        /// <summary>Waits for the drop ship, opens it and takes what was ordered.</summary>
+        public static IEnumerator Fetch(Action<string> tell, Func<string?> stop)
+        {
+            var ship = Eyes.Fixture<ItemDropship>();
+            var until = Time.time + 75;
+            while (Here.Alive && ship != null && !ship.shipLanded && Time.time < until)
+            {
+                yield return new WaitForSeconds(0.5f);
+            }
+            if (ship == null || !ship.shipLanded)
+            {
+                tell("no drop ship came");
+                yield break;
+            }
+            var end = new Outcome();
+            var trigger = ship.triggerScript;
+            var floor = Paths.Floor(trigger.transform.position, 5) ?? trigger.transform.position;
+            yield return Moves.WalkTo(floor, 1.2f, end, stop);
+            var open = new Outcome();
+            yield return Moves.Use(trigger, () => ship.shipDoorsOpened, open, 6);
+            tell($"drop ship: walked {end.Why}, opened {open.Why}");
+            yield return new WaitForSeconds(2f);
+            foreach (var tool in Eyes.Tools(trigger.transform.position, 14))
+            {
+                var got = new Outcome();
+                yield return Moves.Grab(tool, got, stop);
+                tell($"fetched {tool.itemProperties.itemName}: {got.Why}");
+            }
+        }
+
+        /// <summary>Carries scrap from the ship to the Company's counter until it brings the credits wanted.</summary>
+        public static IEnumerator Sell(int wanted, Action<string> tell)
+        {
+            var rate = Here.Round.companyBuyingRate;
+            var desk = Eyes.Fixture<DepositItemsDesk>()!;
+            var brought = 0;
+            yield return ToShip();
+            for (var trip = 0; trip < 25 && Here.Alive; trip++)
+            {
+                // Chosen anew each time: a piece that can't be got at is left for another.
+                var stored = Here.Stored.OrderBy(i => i.scrapValue).ToList();
+                var goods = Selling.Choose(stored.Select(i => i.scrapValue).ToList(), rate, wanted - (int)(brought * rate)).Select(i => stored[i]).ToList();
+                if (goods.Count == 0)
+                {
+                    break;
+                }
+                tell($"sells {goods.Count} of {stored.Count} pieces, worth {goods.Sum(g => g.scrapValue)} of {stored.Sum(g => g.scrapValue)}, at {rate:P0}");
+                yield return Load(goods, stored, tell);
+                if (Here.Carried.All(i => !i.itemProperties.isScrap))
+                {
+                    break;
+                }
+                var end = new Outcome();
+                yield return ToDesk(end);
+                if (!end.Ok)
+                {
+                    tell($"not at the desk: {end.Why}");
+                    yield break;
+                }
+                foreach (var piece in Here.Carried.Where(i => i.itemProperties.isScrap).ToList())
+                {
+                    yield return Hands.Take(piece);
+                    var put = new Outcome();
+                    yield return Moves.Use(desk.triggerScript, () => !Here.Carried.Contains(piece), put, 5);
+                    if (put.Ok)
+                    {
+                        brought += piece.scrapValue;
+                    }
+                    else
+                    {
+                        tell($"the {piece.itemProperties.itemName} stays in the hand: {put.Why}");
+                    }
+                    yield return new WaitForSeconds(0.5f);
+                }
+                yield return ToShip();
+            }
+            if (brought > 0)
+            {
+                yield return Ring(tell);
+                yield return ToShip();
+            }
+        }
+
+        /// <summary>Takes the goods on the arms; where one can't be got at, what lies over it goes instead.</summary>
+        private static IEnumerator Load(List<GrabbableObject> goods, List<GrabbableObject> stored, Action<string> tell)
+        {
+            var next = goods.OrderBy(g => g.itemProperties.twoHanded).ThenBy(g => Vector3.Distance(g.transform.position, Here.Feet));
+            foreach (var piece in next.Concat(stored.Except(goods)).ToList())
+            {
+                if (!goods.Contains(piece) && Here.Carried.Any(i => i.itemProperties.isScrap))
+                {
+                    break;
+                }
+                if (Here.FreeSlots == 0 || Here.Me.twoHanded)
+                {
+                    break;
+                }
+                var end = new Outcome();
+                yield return Moves.Grab(piece, end);
+                if (!end.Ok)
+                {
+                    tell($"can't take the {piece.itemProperties.itemName}: {end.Why}");
+                }
+            }
+        }
+
+        /// <summary>Rings for the Company until the hatch opens, steps back and waits for the money.</summary>
+        private static IEnumerator Ring(Action<string> tell)
+        {
+            var desk = Eyes.Fixture<DepositItemsDesk>()!;
+            var before = Here.Clock.quotaFulfilled;
+            for (var tries = 0; tries < 4 && Here.Alive && Here.Clock.quotaFulfilled == before; tries++)
+            {
+                yield return ToDesk(new Outcome());
+                var bell = Eyes.Trigger("bell", 8);
+                if (bell == null)
+                {
+                    tell("no bell in reach");
+                    yield break;
+                }
+                var rung = new Outcome();
+                yield return Moves.Use(bell, () => desk.doorOpen, rung, 14);
+                // Back from the hatch, walking: whatever is behind it hears running.
+                Controls.Sprint = false;
+                yield return Moves.WalkStraight(Here.Feet + ((Here.Feet - desk.triggerScript.transform.position).normalized * 7), 0.6f, new Outcome(), 4);
+                var until = Time.time + 45;
+                while (Here.Alive && Time.time < until && Here.Clock.quotaFulfilled == before)
+                {
+                    yield return new WaitForSeconds(0.5f);
+                }
+                tell($"rang: {rung.Why}; sold {Here.Clock.quotaFulfilled} of {Here.Clock.profitQuota}");
+            }
+        }
+
+        private static IEnumerator ToDesk(Outcome end)
+        {
+            var desk = Eyes.Fixture<DepositItemsDesk>();
+            if (desk == null)
+            {
+                end.Failed("there is no desk here");
+                yield break;
+            }
+            var from = Here.OnShip || Here.Feet.y > -1f ? 0 : Down.Length - 2;
+            foreach (var corner in Down.Skip(from))
+            {
+                // Loaded, on foot: running before the counter angers what is behind it.
+                yield return Moves.WalkStraight(corner, 0.45f, end, 20);
+            }
+        }
+
+        private static IEnumerator ToShip()
+        {
+            for (var tries = 0; tries < 4 && Here.Alive && !Here.OnShip; tries++)
+            {
+                if (Here.Feet.y < -1f)
+                {
+                    yield return Moves.WalkStraight(Down[5], 0.6f, new Outcome(), 15);
+                    yield return Moves.WalkStraight(Beside, 0.4f, new Outcome(), 10);
+                    yield return Moves.WalkStraight(Foot, 0.4f, new Outcome(), 5);
+                    var ladder = Eyes.Ladder(6);
+                    if (ladder != null)
+                    {
+                        yield return Moves.Use(ladder, () => ladder.usingLadder, new Outcome(), 4);
+                        yield return new WaitForSeconds(1);
+                        yield return Moves.Climb(ladder, up: true);
+                    }
+                }
+                foreach (var corner in Down.Take(3).Reverse())
+                {
+                    yield return Moves.WalkStraight(corner, 0.45f, new Outcome(), 6);
+                }
+            }
+        }
+    }
+}

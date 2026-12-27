@@ -286,6 +286,7 @@ namespace Live.Tools
             RecordTools.Tick();
             EventTools.Tick();
             Fair.Eyes.Tick();
+            Fair.Player.Tick();
         }
     }
 }
