@@ -32,6 +32,12 @@ namespace Live.Tools.Fair
         private const float Farthest = 45f;
         private const float Torch = 22f;
         private const float Across = 85f;
+        private const float HalfView = 40f;
+
+        // The height at which a look goes on over the floor, and as deep as it is followed.
+        private const float Chest = 1.4f;
+        private const float Passage = 12f;
+        private const float Roomwide = 12f;
 
         // The part of a sound's own reach within which a person tells what it is.
         private const float Clearly = 0.5f;
@@ -63,6 +69,7 @@ namespace Live.Tools.Fair
         private static DoorLock[] _doors = new DoorLock[0];
         private static EntranceTeleport[] _exits = new EntranceTeleport[0];
         private static MineshaftElevatorController? _lift;
+        private static TerminalAccessibleObject[] _gates = new TerminalAccessibleObject[0];
         private static Light[] _lights = new Light[0];
         private static readonly Dictionary<Turret, Func<Numbers, bool>> _turrets = new Dictionary<Turret, Func<Numbers, bool>>();
         private static List<(string kind, Vector3 at, int id)> _traps = new List<(string, Vector3, int)>();
@@ -92,6 +99,7 @@ namespace Live.Tools.Fair
             _risky.Clear();
             _turrets.Clear();
             Riding = false;
+            Stranded = false;
         }
 
         /// <summary>What was known at the end of the last day, for looking at a practice day afterwards.</summary>
@@ -113,9 +121,36 @@ namespace Live.Tools.Fair
         public static Vector3[]? Way(Vector3 from, Vector3 to)
         {
             var known = Known;
-            known.Ground.Cross(WalkableMap.All().Select(c => c.crossing).Where(c => c.Ladder || !Risky(c)));
+            Cross(known);
             return known.Ground.Way(Of(from), Of(to), Here.Me.twoHanded, Dangers())?.Select(Of).ToArray();
         }
+
+        /// <summary>
+        /// Which jumps and drops it takes: none that it can't come back over, as long as it knows a way out without them.
+        /// Where it is stranded, one that may go wrong beats waiting for the night.
+        /// </summary>
+        private static void Cross(Known known)
+        {
+            var all = WalkableMap.All().Select(c => c.crossing).ToList();
+            known.Ground.Cross(all.Where(c => c.Ladder || (c.From.Y - c.To.Y < Crossing.Leap && !Risky(c))));
+            if (known.Of(Sort.Exit).Any() && !Leaves(known))
+            {
+                known.Ground.Cross(all.Where(c => c.Ladder || !Risky(c)));
+                if (Stranded && !Leaves(known))
+                {
+                    known.Ground.Cross(all, bold: true);
+                }
+            }
+        }
+
+        private static bool Leaves(Known known)
+        {
+            var ground = known.Ground.From(Of(Here.Feet), Here.Me.twoHanded, new List<Danger>());
+            return known.Of(Sort.Exit).Any(e => ground.To(e.Place) != null) || known.Of(Sort.Lift).Any(l => ground.To(l.Place) != null);
+        }
+
+        /// <summary>It has looked everywhere it can get to and found no way out.</summary>
+        public static bool Stranded { get; set; }
 
         private static bool Risky(Crossing crossing)
         {
@@ -206,6 +241,12 @@ namespace Live.Tools.Fair
                 .ToList();
         }
 
+        /// <summary>The gates seen shut.</summary>
+        public static List<Thing> Gates()
+        {
+            return Inside.Of(Sort.Gate).Where(g => g.Doing == 0).ToList();
+        }
+
         /// <summary>The elevator, once noticed.</summary>
         public static Lift? Elevator(int id)
         {
@@ -248,6 +289,7 @@ namespace Live.Tools.Fair
             _doors = Object.FindObjectsByType<DoorLock>(FindObjectsSortMode.None);
             _exits = Object.FindObjectsByType<EntranceTeleport>(FindObjectsSortMode.None);
             _lift = Object.FindObjectOfType<MineshaftElevatorController>();
+            _gates = Object.FindObjectsByType<TerminalAccessibleObject>(FindObjectsSortMode.None).Where(g => g.isBigDoor).ToArray();
             _lights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Where(l => l.enabled && l.intensity > 0.1f && l.type != LightType.Directional).ToArray();
             _traps = StateTools.Hazards().Where(h => h.kind != "turret").Select(h => (h.kind, h.at, h.at.GetHashCode())).ToList();
             foreach (var turret in Object.FindObjectsByType<Turret>(FindObjectsSortMode.None).Where(t => !_turrets.ContainsKey(t)))
@@ -319,6 +361,10 @@ namespace Live.Tools.Fair
                 if (shown.z > 0 && shown.x > 0 && shown.x < 1 && shown.y > 0 && shown.y < 1)
                 {
                     Touch(known, new Ray(camera.position, way), way.magnitude + 0.6f);
+                    if (i % 4 == 0)
+                    {
+                        Beyond(known, camera.position, spot);
+                    }
                 }
             }
             // The floor one stands on, a big step around: one knows it without looking down.
@@ -329,6 +375,32 @@ namespace Live.Tools.Fair
                 var spot = Here.Feet + new Vector3(Mathf.Cos(angle) * far, 0, Mathf.Sin(angle) * far);
                 Touch(known, new Ray(camera.position, spot - camera.position), 4);
             }
+        }
+
+        /// <summary>Takes in how deep it goes on past the end of seen floor, over the floor at the height of a chest.</summary>
+        private static void Beyond(Known known, Vector3 eye, Vector3 spot)
+        {
+            var way = spot + (Vector3.up * Chest) - eye;
+            var far = way.magnitude;
+            if (far > Torch || (far > Sight.InTheDark && !Lit(Of(spot))))
+            {
+                return;
+            }
+            var ends = Physics.Raycast(eye, way, out var hit, far + Passage, Blocks, QueryTriggerInteraction.Ignore) ? hit.distance : far + Passage;
+            if (ends > far)
+            {
+                known.Ground.Into(Of(spot), ends - far);
+            }
+        }
+
+        /// <summary>How many ends of seen floor lie open to the eye in one direction, within a room's width: none, and there is nothing to look for there.</summary>
+        public static int Unseen(Quaternion ahead)
+        {
+            var eye = Here.Me.gameplayCamera.transform.position;
+            var forward = ahead * Vector3.forward;
+            return Known.Ground.Beyond(Of(Here.Feet), Roomwide)
+                .Select(Of)
+                .Count(s => Vector3.Angle(Vector3.ProjectOnPlane(s - eye, Vector3.up), forward) < HalfView && !Physics.Linecast(eye, s + (Vector3.up * 0.3f), Blocks, QueryTriggerInteraction.Ignore));
         }
 
         /// <summary>Takes in the ground a look meets. Rails are looked through, a walkway's floor is met.</summary>
@@ -386,6 +458,14 @@ namespace Live.Tools.Fair
                 if (door != null)
                 {
                     yield return new Thing(door.GetInstanceID(), Sort.Door, "door", Of(Moves.Middle(door)), 25) { Doing = (bool)DoorIsOpen.GetValue(door) ? 1 : 0 };
+                }
+            }
+            foreach (var gate in _gates)
+            {
+                if (gate != null)
+                {
+                    // One reads the code from about across a room.
+                    yield return new Thing(gate.GetInstanceID(), Sort.Gate, gate.objectCode, Of(gate.transform.position + (Vector3.up * 3.6f)), 14) { Doing = gate.GetComponent<AnimatedObjectTrigger>().boolValue ? 1 : 0 };
                 }
             }
             foreach (var exit in _exits)
@@ -554,7 +634,7 @@ namespace Live.Tools.Fair
             }
             return Vector3.Distance(hit.point, Of(to)) < 1.2f
                 && (hit.collider.GetComponentInParent<DoorLock>() != null || hit.collider.GetComponentInParent<EntranceTeleport>() != null || hit.collider.GetComponentInParent<GrabbableObject>() != null || hit.collider.GetComponentInParent<EnemyAI>() != null
-                    || hit.collider.GetComponentInParent<Turret>() != null || hit.collider.GetComponentInParent<Landmine>() != null);
+                    || hit.collider.GetComponentInParent<TerminalAccessibleObject>() != null || hit.collider.GetComponentInParent<Turret>() != null || hit.collider.GetComponentInParent<Landmine>() != null);
         }
 
         public static Numbers Of(Vector3 v)

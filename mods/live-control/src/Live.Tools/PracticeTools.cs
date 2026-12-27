@@ -14,7 +14,7 @@ namespace Live.Tools
         [LiveTool("practice_missed", "After a practice day, before the ship leaves: every piece of scrap in the building, whether the fair player knew it, and where the way there from the main entrance leaves the ground it had seen.")]
         public static object Missed()
         {
-            var known = Eyes.Last ?? throw new ToolException("No fair day was played yet");
+            var known = Eyes.Last ?? new Known((_, __) => false);
             var doors = Object.FindObjectsByType<DoorLock>(FindObjectsSortMode.None);
             var entrance = Object.FindObjectsByType<EntranceTeleport>(FindObjectsSortMode.None).First(e => !e.isEntranceToBuilding && e.entranceId == 0).entrancePoint.position;
             var openings = known.Ground.Openings();
@@ -24,10 +24,27 @@ namespace Live.Tools
                 left = pieces.Sum(p => p.scrapValue),
                 count = pieces.Count,
                 interior = RoundManager.Instance.dungeonGenerator?.Generator?.DungeonFlow?.name,
+                floor = FloorArea(),
                 seen = known.Ground.Count,
                 openings = openings.Count,
                 pieces = pieces.OrderByDescending(p => p.scrapValue).Select(p => Tell(p, known, doors, entrance, openings)),
+                spikes = Object.FindObjectsByType<SpikeRoofTrap>(FindObjectsSortMode.None).Select(Tell),
+                gates = Object.FindObjectsByType<TerminalAccessibleObject>(FindObjectsSortMode.None).Where(g => g.isBigDoor)
+                    .Select(g => $"{g.objectCode} at {Place(g.transform.position)} open {g.GetComponent<AnimatedObjectTrigger>().boolValue}, code on {string.Join(", ", g.codeMaterials.Select(m => $"{m.name} {m.bounds.center} size {m.bounds.size}"))}; bodies {string.Join(", ", g.GetComponentsInChildren<Collider>().Select(c => $"{c.name}/{LayerMask.LayerToName(c.gameObject.layer)}{(c.isTrigger ? " trigger" : "")} {c.bounds.center} size {c.bounds.size}"))}"),
+                hum = Object.FindObjectsByType<LungProp>(FindObjectsSortMode.None)
+                    .Select(l => $"{l.scrapValue} docked {l.isLungDocked} at {l.transform.position} scan {string.Join(", ", l.GetComponentsInChildren<ScanNodeProperties>().Select(n => $"{n.headerText} {n.subText} {n.scrapValue} type {n.nodeType} {n.minRange}-{n.maxRange}"))}; {string.Join(", ", Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None).Where(a => a.isPlaying && Vector3.Distance(a.transform.position, l.transform.position) < 6).Select(a => $"{a.name} {a.clip?.name} loud {a.volume} up to {a.maxDistance} m {a.rolloffMode} {Vector3.Distance(a.transform.position, l.transform.position):0.0} m off"))}"),
+                breakers = Object.FindObjectsByType<BreakerBox>(FindObjectsSortMode.None)
+                    .Select(b => $"at {b.transform.position}, power {b.isPowerOn}, levers off {b.leversSwitchedOff} of {b.breakerSwitches.Length}: {string.Join(", ", b.breakerSwitches.Select(s => $"{s.name} {s.transform.position} {s.GetComponent<InteractTrigger>()?.hoverTip}"))}; {string.Join(", ", b.GetComponentsInChildren<InteractTrigger>().Select(t => $"{t.name} {t.transform.position} tip {t.hoverTip} usable {t.interactable} hold {t.holdInteraction}"))}"),
             };
+        }
+
+        /// <summary>Where a spike trap stands and what its spikes kill.</summary>
+        private static string Tell(SpikeRoofTrap trap)
+        {
+            var middle = trap.spikeTrapAnimator.transform.position;
+            var floor = Paths.Floor(middle, 6);
+            var bodies = trap.GetComponentsInChildren<Collider>().Select(c => $"{c.name}/{LayerMask.LayerToName(c.gameObject.layer)}{(c.isTrigger ? " trigger" : "")}{(c.enabled ? "" : " off")} {c.transform.position} box {(c is BoxCollider box ? $"{c.transform.TransformPoint(box.center)} size {Vector3.Scale(box.size, c.transform.lossyScale)}" : "")}");
+            return $"at {trap.transform.position}, animator {middle}, floor {floor}, eye {trap.laserEye.position}, {string.Join("; ", bodies)}";
         }
 
         private static string Tell(GrabbableObject piece, Known known, DoorLock[] doors, Vector3 entrance, List<(System.Numerics.Vector3 place, int size, bool stairs)> openings)
@@ -39,7 +56,7 @@ namespace Live.Tools
             var way = start == null || end == null ? null : WalkableMap.Way(start.Value, end.Value, false);
             if (way == null)
             {
-                return $"{head}: no way for a person";
+                return $"{head}: no way for a person, {(start == null || end == null ? "no floor there" : Break(start.Value, end.Value, doors))}";
             }
             var metres = way.Skip(1).Select((c, i) => Vector3.Distance(way[i], c)).Sum();
             for (var i = 0; i < way.Count - 1; i++)
@@ -64,6 +81,41 @@ namespace Live.Tools
             {
                 return NavMesh.SamplePosition(spot, out var hit, within, NavMesh.AllAreas) && known.Ground.Has(Eyes.Of(hit.position));
             }
+        }
+
+        /// <summary>Where the monsters' way to a place stops being one for a person: a door, or a crossing.</summary>
+        private static string Break(Vector3 start, Vector3 end, DoorLock[] doors)
+        {
+            var path = new NavMeshPath();
+            NavMesh.CalculatePath(start, end, NavMesh.AllAreas, path);
+            var corners = path.corners;
+            if (path.status != NavMeshPathStatus.PathComplete)
+            {
+                var last = corners.Length == 0 ? start : corners[corners.Length - 1];
+                var door = doors.OrderBy(d => Vector3.Distance(Moves.Middle(d), last)).FirstOrDefault();
+                return $"the monsters' way ends at {Place(last)}, {Vector3.Distance(last, end):0} m short, door {(door == null ? "none" : $"{Vector3.Distance(Moves.Middle(door), last):0.0} m locked {door.isLocked}")}";
+            }
+            var closed = WalkableMap.All().Where(c => !c.crossing.Passable(false)).ToList();
+            var breaks = new List<string>();
+            for (var i = 1; i < corners.Length; i++)
+            {
+                foreach (var (crossing, kind) in closed.Where(c => c.crossing.Joins(Eyes.Of(corners[i - 1]), Eyes.Of(corners[i]))).Take(1))
+                {
+                    breaks.Add($"{Place(corners[i - 1])} to {Place(corners[i])} kind {kind}{(crossing.Tight ? " tight" : "")}, up {crossing.To.Y - crossing.From.Y:0.0}, gap {crossing.Gap:0.0}, barrier {crossing.Barrier:0.0}, flat {Moves.Flat(corners[i], corners[i - 1]):0.0}");
+                }
+            }
+            return breaks.Count == 0 ? $"but the monsters' way is whole, {corners.Length} corners" : string.Join(" & ", breaks);
+        }
+
+        /// <summary>The square metres of the building's floor, by the kind of ground.</summary>
+        private static string FloorArea()
+        {
+            var map = NavMesh.CalculateTriangulation();
+            return string.Join(", ", Enumerable.Range(0, map.areas.Length)
+                .Select(i => (kind: map.areas[i], a: map.vertices[map.indices[3 * i]], b: map.vertices[map.indices[(3 * i) + 1]], c: map.vertices[map.indices[(3 * i) + 2]]))
+                .Where(t => t.a.y < -80)
+                .GroupBy(t => t.kind)
+                .Select(g => $"kind {g.Key} {g.Sum(t => Vector3.Cross(t.b - t.a, t.c - t.a).magnitude / 2):0}"));
         }
 
         /// <summary>What the floor at a spot is made of, and its kind on the walkable map.</summary>

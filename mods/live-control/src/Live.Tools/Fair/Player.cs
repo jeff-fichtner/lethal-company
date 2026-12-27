@@ -20,6 +20,9 @@ namespace Live.Tools.Fair
         private const int Alarms = 3;
         private const float BreathOutside = 12f;
 
+        // As many ends of seen floor in one direction are worth a stop for a look.
+        private const int Worth = 3;
+
         // Fewer places than this to get to: one stands on something.
         private const int Cramped = 40;
 
@@ -36,6 +39,9 @@ namespace Live.Tools.Fair
 
         // Everything it could get to from that door has been looked at.
         private static bool _workedOut;
+
+        // The building's power is off.
+        private static bool _powerless;
 
         // A monster drove it out of the building.
         private static bool _fled;
@@ -71,6 +77,7 @@ namespace Live.Tools.Fair
             _alarms = 0;
             _workedOut = false;
             _fled = false;
+            _powerless = false;
             _carried.Clear();
             _health = Here.Me.health;
             Eyes.Begin();
@@ -140,6 +147,16 @@ namespace Live.Tools.Fair
                 _fled = false;
                 emptyRounds = Here.Carried.Any(i => i.itemProperties.isScrap) ? 0 : emptyRounds + 1;
                 yield return ToTheShip();
+                if (Here.OnShip && !_powerless && Eyes.Gates().Count > 0 && Here.DayPart + (3 * home * DayPerMetre) < Aboard)
+                {
+                    var gates = Eyes.Gates();
+                    Tell($"types the codes of the gates it saw shut: {string.Join(", ", gates.Select(g => g.Name).Distinct())}");
+                    yield return TerminalTools.Type(string.Join(";", gates.Select(g => g.Name).Distinct()));
+                    gates.ForEach(Eyes.Inside.Opened);
+                    _workedOut = false;
+                    _watched = false;
+                    emptyRounds = 0;
+                }
                 var more = Eyes.Inside.Of(Sort.Scrap).Any(s => !Eyes.Inside.GivenUp(s.Id));
                 entrance = ((emptyRounds > 0 && !more) || _watched) && doors.Count > 1 ? doors.First(d => d.entranceId != door.entranceId).entranceId : door.entranceId;
                 if (Here.OnShip && _workedOut && doors.Count < 2)
@@ -216,6 +233,12 @@ namespace Live.Tools.Fair
                     {
                         known.Forget(act.Thing.Id);
                         Tell($"took {piece!.itemProperties.itemName} ({piece.scrapValue})");
+                        if (act.Thing.Name == "Apparatus")
+                        {
+                            // The power goes with it, and without power every gate opens.
+                            _powerless = true;
+                            Eyes.Gates().ForEach(known.Opened);
+                        }
                         yield return Hands.Light(true);
                     }
                     else if (_reason == null)
@@ -238,7 +261,7 @@ namespace Live.Tools.Fair
                             seenInto = !known.Ground.Opens(act.Place.Value);
                         }
                         return Interrupted(toShip) ?? (seenInto ? "seen into" : Time.time > late ? "takes too long" : null);
-                    });
+                    }, onwards: true);
                     if (_reason == null && !seenInto)
                     {
                         if (!end.Ok)
@@ -322,6 +345,7 @@ namespace Live.Tools.Fair
                     yield return new WaitForSeconds(act.Deed == Deed.Freeze ? 0.6f : 2f);
                     if (act.Deed == Deed.StandStill)
                     {
+                        Eyes.Stranded = true;
                         yield return GetDown();
                         known.Ground.LookAgain();
                         known.Ground.Changed();
@@ -448,11 +472,15 @@ namespace Live.Tools.Fair
 
         private static IEnumerator LookAround()
         {
-            Controls.Stand();
             var yaw = Here.Me.thisPlayerBody.eulerAngles.y;
-            // Down as well as ahead: stairs lead on below the view.
+            // Down as well as ahead: stairs lead on below the view. Only to where seen floor ends: the rest was seen in walking.
             foreach (var (turn, down) in new[] { (0f, 45f), (80f, 15f), (150f, 40f), (220f, 15f), (290f, 40f) })
             {
+                if (Eyes.Unseen(Quaternion.Euler(0, yaw + turn, 0)) < Worth)
+                {
+                    continue;
+                }
+                Controls.Stand();
                 var eye = Here.Me.gameplayCamera.transform.position;
                 Controls.LookAt(eye + (Quaternion.Euler(down, yaw + turn, 0) * Vector3.forward * 5));
                 yield return new WaitForSeconds(0.32f);

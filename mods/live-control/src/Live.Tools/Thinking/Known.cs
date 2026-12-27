@@ -13,6 +13,9 @@ namespace Live.Tools.Thinking
         Door,
         Exit,
         Lift,
+
+        /// <summary>A big powered door. Its name is the code printed on it, which opens it from the ship's terminal.</summary>
+        Gate,
     }
 
     /// <summary>One thing in the facility, as it shows from outside.</summary>
@@ -73,6 +76,9 @@ namespace Live.Tools.Thinking
 
         // The middle of the view, in degrees.
         private const float PlainView = 60f;
+
+        // A gate's code is printed this high above the floor.
+        private const float PlateHeight = 3.6f;
 
         // From a sound one tells about where it comes from.
         private const float Rough = 3f;
@@ -150,10 +156,17 @@ namespace Live.Tools.Thinking
         /// <summary>What the scan writes beside a piece on the screen.</summary>
         public void Scanned(int id, int worth)
         {
-            if (_things.TryGetValue(id, out var thing))
+            if (_things.TryGetValue(id, out var thing) && worth > 0)
             {
                 thing.Worth = worth;
             }
+        }
+
+        /// <summary>The code of a gate was typed, or the building's power is off, which opens them all: what lies behind it is new.</summary>
+        public void Opened(Thing gate)
+        {
+            gate.Doing = 1;
+            Ground.Reopen(gate.Place - (Vector3.UnitY * PlateHeight));
         }
 
         /// <summary>The scan marks a thing on the screen, in the dark too.</summary>

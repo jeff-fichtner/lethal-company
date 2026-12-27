@@ -1,7 +1,7 @@
 // What the fair player decides in orbit, from the terminal and the ship's own screens.
 
 // Best first.
-const MOONS = ["Assurance", "Experimentation", "Vow", "March", "Offense"];
+const MOONS = ["Assurance", "Experimentation", "Offense", "March"];
 // Rain makes quicksand.
 const FAIR = ["clear", "Foggy"];
 const LAMP = "pro flashlight";

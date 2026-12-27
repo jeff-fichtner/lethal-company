@@ -102,7 +102,7 @@ namespace Live.Tools
             {
                 foreach (var (kind, at) in StateTools.Hazards())
                 {
-                    var radius = kind == "mine" ? 1.9f : kind == "spikes" ? 2.2f : 9f;
+                    var radius = kind == "mine" ? 1.9f : kind == "spikes" ? 3.1f : 9f;
                     var weight = kind == "turret" ? 8f : 60f;
                     dangers.Add(new Danger(kind, Numbers(at), radius, weight));
                 }

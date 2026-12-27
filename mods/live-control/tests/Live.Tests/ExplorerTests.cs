@@ -104,6 +104,57 @@ public class ExplorerTests
         Assert.Contains(known.Openings(), o => o.stairs && o.place.X > 3);
     }
 
+    [Fact]
+    public void PassageSeenInto_GoesBeforeANookOfTheSameWidth()
+    {
+        // A hall along x, with a niche on one side near the player and a passage on the other, further on.
+        var known = new Known((_, b) => (MathF.Abs(b.Z) <= 2.3f && b.X is >= -0.1f and <= 15.1f) || (b.Z < 0 && MathF.Abs(b.X - 3) < 1.2f) || (b.Z > 0 && MathF.Abs(b.X - 9) < 1.2f));
+        for (var x = 0f; x <= 15; x += KnownGround.Step)
+        {
+            for (var z = -2.25f; z <= 2.25f; z += KnownGround.Step)
+            {
+                known.Ground.Stand(new Vector3(x, 0, z));
+            }
+        }
+        var self = new Self { Place = new Vector3(3, 0, 0), Inside = true };
+        Assert.True(Explorer.Next(known, self).Place!.Value.Z < 0);
+        known.Ground.Into(new Vector3(9, 0, 3), 12);
+        known.Ground.Into(new Vector3(3, 0, -3), 1);
+        Assert.True(Explorer.Next(known, self).Place!.Value.Z > 0);
+    }
+
+    [Fact]
+    public void Apparatus_IsFetchedAtOnce_ThoughNoScanTellsItsWorth()
+    {
+        var big = new Thing(1, Sort.Scrap, "Apparatus", new Vector3(1, 0, 1), 16) { TwoHanded = true };
+        var known = Facility(big);
+        known.Scanned(1, 0);
+        Assert.Equal((Deed.Take, 1), (Explorer.Next(known, new Self()).Deed, Explorer.Next(known, new Self()).Thing!.Id));
+    }
+
+    [Fact]
+    public void OpenedGate_LeadsOn_ThoughAllAroundItWasExplored()
+    {
+        // A hall along x that a gate ends at x = 4.5.
+        var open = false;
+        var known = new Known((_, b) => MathF.Abs(b.Z) <= 1.6f && b.X >= -0.1f && (b.X <= 4.6f || open));
+        for (var x = 0f; x <= 4.5f; x += KnownGround.Step)
+        {
+            for (var z = -1.5f; z <= 1.5f; z += KnownGround.Step)
+            {
+                known.Ground.Stand(new Vector3(x, 0, z));
+            }
+        }
+        var gate = new Thing(1, Sort.Gate, "f2", new Vector3(5, 3.6f, 0), 14);
+        known.Look(new Sight(new Vector3(0, 1.6f, 0), Vector3.UnitX, 85), [gate], 0, _ => true, (_, _) => true);
+        known.Ground.Explored(new Vector3(4.5f, 0, 0));
+        Assert.Empty(known.Ground.Openings());
+        open = true;
+        known.Opened(known.Find(1)!);
+        Assert.Contains(known.Ground.Openings(), o => o.place.X > 4);
+        Assert.Equal(Deed.Explore, Explorer.Next(known, new Self { Place = Vector3.Zero, Inside = true }).Deed);
+    }
+
     private static Known Facility(params Thing[] things)
     {
         var known = KnownTests.Room();

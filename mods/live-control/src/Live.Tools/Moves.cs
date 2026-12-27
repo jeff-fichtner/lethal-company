@@ -39,6 +39,10 @@ namespace Live.Tools
         private const string Seen = "in sight and in reach";
         private const int ClimbTries = 3;
 
+        // This near to a corner, and on stairs, the eyes stay ahead.
+        private const float StraightOn = 0.9f;
+        private const float Level = 1.2f;
+
         // Without coming a metre nearer in this time, the walk is given up.
         private const float Patience = 25f;
 
@@ -61,7 +65,8 @@ namespace Live.Tools
         private static float _doorsRead = -100;
 
         /// <summary>Walks over the walkable map, around dangers, opening doors. Ends early when <paramref name="stop"/> gives a reason.</summary>
-        public static IEnumerator WalkTo(Vector3 goal, float within, Outcome end, Func<string?>? stop = null)
+        /// <param name="onwards">Another walk follows: it keeps its pace at the end.</param>
+        public static IEnumerator WalkTo(Vector3 goal, float within, Outcome end, Func<string?>? stop = null, bool onwards = false)
         {
             Paths.Route? route = null;
             var corner = 1;
@@ -90,14 +95,20 @@ namespace Live.Tools
                 var reason = stop?.Invoke();
                 if (reason != null)
                 {
-                    Controls.Stand();
+                    if (!onwards)
+                    {
+                        Controls.Stand();
+                    }
                     end.Failed(reason);
                     yield break;
                 }
                 var me = Here.Feet;
                 if (Flat(me, goal) < within && Mathf.Abs(me.y - goal.y) < 2.5f)
                 {
-                    Controls.Stand();
+                    if (!onwards)
+                    {
+                        Controls.Stand();
+                    }
                     end.Done();
                     yield break;
                 }
@@ -239,6 +250,10 @@ namespace Live.Tools
                     Controls.Sprint = false;
                 }
                 var low = Quiet || Time.time < duckUntil || LowAhead(me, next);
+                if (Fair.Eyes.Open && !edge && Flat(me, next) > StraightOn && stuck == 0 && Mathf.Abs(next.y - me.y) < Level)
+                {
+                    Controls.LookAbout();
+                }
                 if (low)
                 {
                     // The game lets nobody duck who sprints.

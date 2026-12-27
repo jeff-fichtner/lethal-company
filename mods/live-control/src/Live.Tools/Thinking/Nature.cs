@@ -67,6 +67,12 @@ namespace Live.Tools.Thinking
             }
         }
 
+        /// <summary>What a piece brings whose worth the scan doesn't tell: the building's one Apparatus is always the same.</summary>
+        public static int? Price(string piece)
+        {
+            return piece == "Apparatus" ? 80 : (int?)null;
+        }
+
         /// <summary>What ways keep clear of: a monster's berth or the reach of a trap.</summary>
         public static Danger? Danger(Thing thing)
         {
@@ -75,7 +81,8 @@ namespace Live.Tools.Thinking
                 switch (thing.Name)
                 {
                     case "mine": return new Danger(thing.Name, thing.Place, 1.9f, 60);
-                    case "spikes": return new Danger(thing.Name, thing.Place, 2.2f, 60);
+                    // Its plate is a square of 4.3 m.
+                    case "spikes": return new Danger(thing.Name, thing.Place, 3.1f, 60);
                     default: return new Danger(thing.Name, thing.Place, thing.Covers == null ? 10 : 30, 40, covers: thing.Covers);
                 }
             }

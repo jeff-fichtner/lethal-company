@@ -43,6 +43,9 @@ namespace Live.Tools.Thinking
         // A turret takes a moment and a half from noticing somebody to the first shot: enough to run this far to cover.
         private const float Dash = 3.5f;
 
+        // Within this of a big door, seen ground ends because of it. As deep a look counts as a passage.
+        private const float Gateway = 6;
+
         // What a step costs where cover is that near.
         private const float DashWeight = 6;
 
@@ -54,6 +57,7 @@ namespace Live.Tools.Thinking
         private readonly HashSet<((int x, int y, int z) cell, int direction)> _shut = new HashSet<((int x, int y, int z) cell, int direction)>();
         private (int x, int y, int z)? _stood;
         private readonly HashSet<(int x, int y, int z)> _done = new HashSet<(int, int, int)>();
+        private readonly Dictionary<(int x, int y, int z), float> _beyond = new Dictionary<(int x, int y, int z), float>();
         private IReadOnlyList<Crossing> _crossings = new Crossing[0];
 
         /// <param name="open">Whether one gets from a seen place to another one a step away.</param>
@@ -137,10 +141,11 @@ namespace Live.Tools.Thinking
         }
 
         /// <summary>Ladders, drops and jumps. Those that don't start at seen ground are left out.</summary>
-        public void Cross(IEnumerable<Crossing> crossings)
+        /// <param name="bold">Over wide pits too.</param>
+        public void Cross(IEnumerable<Crossing> crossings, bool bold = false)
         {
             _crossings = crossings
-                .Where(c => (c.Ladder || c.Gap <= SafeGap) && Nearest(c.From, 2) != null && (c.Ladder || Nearest(c.To, 2) != null))
+                .Where(c => (c.Ladder || bold || c.Gap <= SafeGap) && Nearest(c.From, 2) != null && (c.Ladder || Nearest(c.To, 2) != null))
                 .ToList();
         }
 
@@ -159,6 +164,18 @@ namespace Live.Tools.Thinking
                 {
                     _done.Add(cell.Key);
                 }
+            }
+        }
+
+        /// <summary>A gate went up at a place: it leads on from there, though all around it was explored.</summary>
+        public void Reopen(Vector3 place)
+        {
+            _steps.Clear();
+            _done.RemoveWhere(c => _cells.TryGetValue(c, out var at) && Vector3.Distance(at, place) < Gateway);
+            _shut.RemoveWhere(s => _cells.TryGetValue(s.cell, out var at) && Vector3.Distance(at, place) < Gateway);
+            foreach (var spot in Beyond(place, Gateway))
+            {
+                Into(spot, Gateway);
             }
         }
 
@@ -401,6 +418,34 @@ namespace Live.Tools.Thinking
                 openings.Add((ladder.To, LeastOpening, false));
             }
             return openings;
+        }
+
+        /// <summary>From where the player stood, the eye went on over a place at the end of seen ground, this many metres.</summary>
+        public void Into(Vector3 place, float metres)
+        {
+            var key = Key(place);
+            _beyond[key] = _beyond.TryGetValue(key, out var before) ? MathF.Max(before, metres) : metres;
+        }
+
+        /// <summary>How far the eye has gone on past an opening: a passage shows deep, a nook ends at its wall. Null when nobody looked in.</summary>
+        public float? Depth(Vector3 place)
+        {
+            var middle = Key(place);
+            float? most = null;
+            for (var x = -2; x <= 2; x++)
+            {
+                for (var z = -2; z <= 2; z++)
+                {
+                    for (var y = -1; y <= 1; y++)
+                    {
+                        if (_beyond.TryGetValue((middle.x + x, middle.y + y, middle.z + z), out var metres))
+                        {
+                            most = MathF.Max(most ?? 0, metres);
+                        }
+                    }
+                }
+            }
+            return most;
         }
 
         /// <summary>Seen places around one, nearest first.</summary>
