@@ -21,6 +21,9 @@ namespace Live.Tools.Fair
         private const float ReadsEvery = 1f;
         private const float ScansEvery = 2.2f;
         private const int Rays = 180;
+        private const int NearRays = 16;
+        private const float BigStep = 2.4f;
+        private const float Flat = 0.6f;
         private const float Farthest = 45f;
         private const float Torch = 22f;
         private const float Across = 85f;
@@ -36,6 +39,11 @@ namespace Live.Tools.Fair
 
         // Not Unity's, which the game draws from.
         private static readonly System.Random Dice = new System.Random();
+
+        // Further apart than this, only a straight way counts as a step.
+        private const float Around = 2.4f;
+
+        private static readonly NavMeshPath Short = new NavMeshPath();
 
         private static Known? _inside;
         private static Known? _outside;
@@ -134,26 +142,45 @@ namespace Live.Tools.Fair
 
         private static void LookAtTheGround(Known known, Transform camera)
         {
-            known.Ground.Add(Of(Here.Feet));
+            // Beside the walkable map one stands, but no way starts there.
+            if (NavMesh.SamplePosition(Here.Feet, out var under, 1.5f, Ground))
+            {
+                known.Ground.Add(Of(under.position));
+            }
             var view = Here.Me.gameplayCamera;
             for (var i = 0; i < Rays; i++)
             {
                 // More of them downwards, where the ground is.
                 var across = (float)Dice.NextDouble();
                 var up = Mathf.Pow((float)Dice.NextDouble(), 1.4f);
-                var ray = view.ViewportPointToRay(new Vector3(across, up, 0));
-                if (!Physics.Raycast(ray, out var hit, Farthest, Blocks, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.6f)
-                {
-                    continue;
-                }
-                if (hit.distance > Sight.InTheDark && !Lit(Of(hit.point)))
-                {
-                    continue;
-                }
-                if (NavMesh.SamplePosition(hit.point, out var floor, 0.5f, Ground))
-                {
-                    known.Ground.Add(Of(floor.position));
-                }
+                Touch(known, view.ViewportPointToRay(new Vector3(across, up, 0)), Farthest);
+            }
+            // The floor one stands on, a big step around: one knows it without looking down.
+            for (var i = 0; i < NearRays; i++)
+            {
+                var angle = (float)Dice.NextDouble() * Mathf.PI * 2;
+                var far = (float)Dice.NextDouble() * BigStep;
+                var spot = Here.Feet + new Vector3(Mathf.Cos(angle) * far, 0, Mathf.Sin(angle) * far);
+                Touch(known, new Ray(camera.position, spot - camera.position), 4);
+            }
+        }
+
+        /// <summary>Takes in the ground a look meets. Rails are looked through, a walkway's floor is met.</summary>
+        private static void Touch(Known known, Ray ray, float reach)
+        {
+            var solid = Physics.Raycast(ray, out var hit, reach, Blocks, QueryTriggerInteraction.Ignore);
+            if (Physics.Raycast(ray, out var deck, solid ? hit.distance : reach, Rails, QueryTriggerInteraction.Ignore) && deck.normal.y > Flat)
+            {
+                hit = deck;
+                solid = true;
+            }
+            if (!solid || hit.normal.y < Flat || (hit.distance > Sight.InTheDark && !Lit(Of(hit.point))))
+            {
+                return;
+            }
+            if (NavMesh.SamplePosition(hit.point, out var floor, 0.5f, Ground))
+            {
+                known.Ground.Add(Of(floor.position));
             }
         }
 
@@ -256,7 +283,10 @@ namespace Live.Tools.Fair
 
         private static int Ground => NavMesh.AllAreas & ~(Area("Jump") | Area("Climb") | Area("SmallSpace"));
 
-        private static int Blocks => WalkableMap.Solid | LayerMask.GetMask("InteractableObject");
+        private static int Blocks => (WalkableMap.Solid | LayerMask.GetMask("InteractableObject")) & ~Rails;
+
+        // Rails, and the floors of stairs and walkways.
+        private static int Rails => LayerMask.GetMask("Railing");
 
         private static int Area(string name)
         {
@@ -266,10 +296,27 @@ namespace Live.Tools.Fair
 
         private static bool Steps(Numbers from, Numbers to)
         {
-            return NavMesh.SamplePosition(Of(from), out var a, 0.6f, Ground)
-                && NavMesh.SamplePosition(Of(to), out var b, 0.7f, Ground)
-                && Moves.Flat(b.position, Of(to)) < 0.4f
-                && !NavMesh.Raycast(a.position, b.position, out _, Ground);
+            if (!NavMesh.SamplePosition(Of(from), out var a, 0.6f, Ground)
+                || !NavMesh.SamplePosition(Of(to), out var b, 0.9f, Ground)
+                || Moves.Flat(b.position, Of(to)) > 0.5f)
+            {
+                return false;
+            }
+            if (!NavMesh.Raycast(a.position, b.position, out _, Ground))
+            {
+                return true;
+            }
+            // On a narrow walkway two places a step apart lie around a corner from each other.
+            var far = Vector3.Distance(a.position, b.position);
+            return far < Around
+                && NavMesh.CalculatePath(a.position, b.position, Ground, Short)
+                && Short.status == NavMeshPathStatus.PathComplete
+                && Way(Short.corners) < (far * 1.5f) + 0.4f;
+
+            static float Way(Vector3[] corners)
+            {
+                return corners.Skip(1).Select((c, i) => Vector3.Distance(corners[i], c)).Sum();
+            }
         }
 
         private static bool Lit(Numbers place)

@@ -46,6 +46,11 @@ namespace Live.Tools.Fair
             _glances = 0;
             _alarms = 0;
             Eyes.Begin();
+            if (Here.Me.isInsideFactory)
+            {
+                yield return Indoors(Here.Round.currentLevel.planetHasTime ? 150 : 0);
+                yield return ToTheShip();
+            }
             var round = 0;
             var emptyRounds = 0;
             while (Here.Alive && Here.Landed)
@@ -133,8 +138,19 @@ namespace Live.Tools.Fair
                     break;
                 case Deed.Explore:
                     var goal = Eyes.Of(act.Place!.Value);
-                    yield return Moves.WalkTo(goal, 0.9f, end, () => Interrupted(toShip));
-                    if (_reason == null)
+                    // Seen into from afar, an opening needs no visit.
+                    var opens = Time.time + 0.5f;
+                    var seenInto = false;
+                    yield return Moves.WalkTo(goal, 0.9f, end, () =>
+                    {
+                        if (Time.time > opens)
+                        {
+                            opens = Time.time + 0.4f;
+                            seenInto = !known.Ground.Opens(act.Place.Value);
+                        }
+                        return Interrupted(toShip) ?? (seenInto ? "seen into" : null);
+                    });
+                    if (_reason == null && !seenInto)
                     {
                         yield return LookAround();
                         known.Ground.Explored(act.Place.Value);
@@ -198,6 +214,7 @@ namespace Live.Tools.Fair
                     yield return new WaitForSeconds(act.Deed == Deed.Freeze ? 0.6f : 2f);
                     if (act.Deed == Deed.StandStill)
                     {
+                        known.Ground.LookAgain();
                         yield return LookAround();
                     }
                     break;

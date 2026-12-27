@@ -24,6 +24,21 @@ namespace Live.Tools.Fair
             return new { started = Player.Busy };
         }
 
+        [LiveTool("fair_known", "What the fair player knows of the place it is in: the things it noticed, and the openings left with the metres to them (none where it can't get).", Fair = true)]
+        public static object Known()
+        {
+            var known = Eyes.Known;
+            var ground = known.Ground.From(Eyes.Of(Here.Feet), Here.Me.twoHanded, Eyes.Dangers());
+            return new
+            {
+                at = StateTools.Round(Here.Feet),
+                things = known.Things.Select(t => $"{t.Sort} {t.Name} {t.Place.X:0.0},{t.Place.Y:0.0},{t.Place.Z:0.0} worth {t.Worth} doing {t.Doing} metres {ground.To(t.Place):0}{(known.GivenUp(t.Id) ? " given up" : "")}"),
+                openings = known.Ground.Openings().Select(o => $"{o.place.X:0.0},{o.place.Y:0.0},{o.place.Z:0.0} size {o.size} metres {ground.To(o.place):0}"),
+                seen = known.Ground.Count,
+                reached = ground.All().Count(),
+            };
+        }
+
         [LiveTool("fair_run", "Where the run stands, as the player's own screens show it, and what the fair player did from a line on.", Fair = true)]
         public static object Run(int from = 0)
         {

@@ -17,6 +17,9 @@ namespace Live.Tools.Thinking
         // A crossing starts this close to seen ground.
         private const float Beside = 1.6f;
 
+        // Down a drop one can't be sure to come back.
+        private const float NoWayBack = 30;
+
         // Smaller openings are gaps in what was looked at, not ways on.
         private const int LeastOpening = 3;
 
@@ -79,6 +82,14 @@ namespace Live.Tools.Thinking
             }
         }
 
+        /// <summary>Everything seen is worked through and nothing was left: every opening counts again.</summary>
+        public bool LookAgain()
+        {
+            var any = _done.Count > 0;
+            _done.Clear();
+            return any;
+        }
+
         /// <summary>The way over seen ground with the least walking and danger, or null.</summary>
         public IReadOnlyList<Vector3>? Way(Vector3 from, Vector3 to, bool bothHands, IReadOnlyList<Danger> dangers)
         {
@@ -137,9 +148,16 @@ namespace Live.Tools.Thinking
             return openings;
         }
 
+        /// <summary>Whether something is still left to see from a place at an opening.</summary>
+        public bool Opens(Vector3 place)
+        {
+            var cell = Nearest(place, 1);
+            return cell == null || (!_done.Contains(cell.Value) && Leads(cell.Value));
+        }
+
         private bool Leads((int x, int y, int z) cell)
         {
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < Around.Length; i++)
             {
                 if (Neighbour(cell, i) == null && Free(cell, i, _cells[cell] + new Vector3(Around[i].x * Step, 0, Around[i].z * Step)))
                 {
@@ -200,7 +218,7 @@ namespace Live.Tools.Thinking
                 {
                     over[a.Value] = list = new List<((int, int, int), float)>();
                 }
-                list.Add((b.Value, Vector3.Distance(crossing.From, crossing.To) + 3));
+                list.Add((b.Value, Vector3.Distance(crossing.From, crossing.To) + (crossing.From.Y - crossing.To.Y > 1.5f && !crossing.Ladder ? NoWayBack : 3)));
             }
             var open = new SortedSet<(float metres, (int, int, int) cell)> { (0, start.Value) };
             var best = new Dictionary<(int, int, int), float> { [start.Value] = 0 };
