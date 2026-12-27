@@ -45,6 +45,9 @@ namespace Live.Tools
         // Around a thing that can't be got at, no longer than this.
         private const float GrabPatience = 14f;
 
+        // From higher up one breaks something, or lands where nobody comes back from.
+        private const float DeepFall = 5f;
+
         // The game lets the view go down no further than 60 degrees.
         private const float Steepest = 52f;
 
@@ -73,6 +76,7 @@ namespace Live.Tools
             var ducked = -100f;
             var duckUntil = -100f;
             var leapt = -100f;
+            var pitAt = -100f;
             while (true)
             {
                 if (!Here.Alive)
@@ -180,6 +184,25 @@ namespace Live.Tools
                     planned = -100;
                     continue;
                 }
+                if (Fair.Eyes.Leads && GapAhead(me, next) && Pit(me + ((next - me).normalized * 0.7f)))
+                {
+                    // A miss over a deep pit is the end: another way, or none.
+                    Controls.Stand();
+                    Fair.Eyes.Stopped(me, next);
+                    planned = -100;
+                    if (Time.time > pitAt + 0.5f)
+                    {
+                        pitAt = Time.time;
+                        stuck++;
+                    }
+                    if (stuck > 9)
+                    {
+                        end.Failed("a pit in the way");
+                        yield break;
+                    }
+                    yield return null;
+                    continue;
+                }
                 if (GapAhead(me, next))
                 {
                     yield return Jump();
@@ -230,6 +253,11 @@ namespace Live.Tools
                         {
                             // In a narrow tunnel an open door can stand across the way.
                             yield return Work(leaf);
+                        }
+                        else if (Fair.Eyes.Leads && !duck && PitAround(Here.Feet))
+                        {
+                            // No jump and no step aside at the edge of a pit.
+                            Fair.Eyes.Stopped(me, next);
                         }
                         else if (stuck % 3 == 0)
                         {
@@ -538,6 +566,25 @@ namespace Live.Tools
             {
                 Controls.Sprint = true;
             }
+        }
+
+        /// <summary>Whether a fall from here is deeper than the legs bear.</summary>
+        private static bool Pit(Vector3 at)
+        {
+            return !Physics.Raycast(at + (Vector3.up * 0.5f), Vector3.down, DeepFall + 0.5f, WalkableMap.Solid, QueryTriggerInteraction.Ignore);
+        }
+
+        private static bool PitAround(Vector3 feet)
+        {
+            for (var turn = 0; turn < 360; turn += 30)
+            {
+                var ahead = Quaternion.Euler(0, turn, 0) * Vector3.forward;
+                if (Pit(feet + (ahead * 0.8f)) || Pit(feet + (ahead * 1.6f)) || Pit(feet + (ahead * 2.4f)))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Whether the ground ends right ahead on a way that goes on at the other side, not down.</summary>

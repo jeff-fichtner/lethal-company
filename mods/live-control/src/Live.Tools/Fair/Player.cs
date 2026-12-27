@@ -36,6 +36,7 @@ namespace Live.Tools.Fair
         private static float _checked;
         private static List<GrabbableObject> _carried = new List<GrabbableObject>();
         private static float _held;
+        private static Vector3 _ground;
         private static string? _reason;
         private static Vector3? _goal;
         private static float _cutChecked;
@@ -109,7 +110,7 @@ namespace Live.Tools.Fair
                 entrance = ((emptyRounds > 0 && !more) || _watched) && doors.Count > 1 ? doors.First(d => d.entranceId != door.entranceId).entranceId : door.entranceId;
                 _watched = false;
             }
-            Tell(Here.Me.isPlayerDead ? $"died: {Here.Me.causeOfDeath}" : "the day's work is done");
+            Tell(Here.Me.isPlayerDead ? $"died: {Here.Me.causeOfDeath}, last stood at {_ground}, on the way to {_goal}" : "the day's work is done");
             Moves.Quiet = false;
             Controls.LetGo();
             Eyes.End();
@@ -531,6 +532,10 @@ namespace Live.Tools.Fair
             if (Busy && Time.unscaledDeltaTime > 1.5f)
             {
                 Tell($"the game stood still for {Time.unscaledDeltaTime:0.0} s");
+            }
+            if (Busy && Here.Alive && Here.Me.thisController.isGrounded)
+            {
+                _ground = Here.Feet;
             }
             if (Busy && Eyes.Open && Here.Alive && Here.Me.isInsideFactory && Time.time > _held + 0.5f)
             {
