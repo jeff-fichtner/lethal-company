@@ -23,9 +23,14 @@ namespace Live.Tools.Fair
         private static float _glanced;
         private static int _glances;
         private static int _alarms;
+
+        // The door it came out by is watched, or there is nothing left behind it.
+        private static bool _watched;
         private static int _health;
         private static float _checked;
         private static string? _reason;
+        private static Vector3? _goal;
+        private static float _cutChecked;
 
         public static bool Busy { get; private set; }
 
@@ -68,7 +73,7 @@ namespace Live.Tools.Fair
             {
                 var doors = Eyes.Entrances();
                 var walk = Vector3.Distance(Here.Feet, doors[0].entrancePoint.position) * 1.4f;
-                if (Here.DayPart + (2.6f * walk * DayPerMetre) > Aboard || Here.Me.health < 40 || _alarms > Alarms || emptyRounds > 1)
+                if (Here.DayPart + (2.6f * walk * DayPerMetre) > Aboard || Here.Me.health < 40 || _alarms > Alarms || emptyRounds > 3)
                 {
                     Tell($"stays aboard: {Here.Me.health} health, {_alarms} alarms");
                     break;
@@ -91,7 +96,8 @@ namespace Live.Tools.Fair
                 }
                 emptyRounds = Here.Carried.Any(i => i.itemProperties.isScrap) ? 0 : emptyRounds + 1;
                 yield return ToTheShip();
-                entrance = emptyRounds > 0 && doors.Count > 1 ? doors.First(d => d.entranceId != entrance).entranceId : entrance;
+                entrance = (emptyRounds > 0 || _watched) && doors.Count > 1 ? doors.First(d => d.entranceId != door.entranceId).entranceId : door.entranceId;
+                _watched = false;
             }
             Tell(Here.Me.isPlayerDead ? $"died: {Here.Me.causeOfDeath}" : "the day's work is done");
             Moves.Quiet = false;
@@ -147,6 +153,7 @@ namespace Live.Tools.Fair
             var end = new Outcome();
             _reason = null;
             var known = Eyes.Known;
+            _goal = act.Deed == Deed.Take ? Eyes.Of(act.Thing!.Place) : act.Place == null ? (Vector3?)null : Eyes.Of(act.Place.Value);
             switch (act.Deed)
             {
                 case Deed.Take:
@@ -213,20 +220,27 @@ namespace Live.Tools.Fair
                     {
                         _alarms++;
                     }
+                    _watched |= act.Why.Contains("way out") || act.Why.Contains("nothing more");
                     var exit = Eyes.Entrances().FirstOrDefault(d => d.entranceId == act.Thing!.Id - 1);
                     if (exit == null)
                     {
                         known.Forget(act.Thing!.Id);
                         break;
                     }
-                    yield return Moves.GoThrough(exit, end, () => Eyes.Known.Of(Sort.Monster).Any(m => m.Name == "Spring" && !m.Heard && m.At > Time.time - 0.5f && Vector3.Distance(Eyes.Of(m.Place), Here.Feet) < 12) ? "it is watched" : null);
+                    yield return Moves.GoThrough(exit, end, () => !act.Forced && CutOff(exit.entrancePoint.position) ? "the way out is cut off" : Eyes.Known.Of(Sort.Monster).Any(m => m.Name == "Spring" && !m.Heard && m.At > Time.time - 0.5f && Vector3.Distance(Eyes.Of(m.Place), Here.Feet) < 12) ? "it is watched" : null);
                     if (!end.Ok)
                     {
                         Tell($"not out: {end.Why}");
                     }
                     break;
                 case Deed.Hide:
-                    yield return Moves.WalkTo(Eyes.Of(act.Place!.Value), 1f, end, Every(3f));
+                    yield return Moves.WalkTo(Eyes.Of(act.Place!.Value), 0.7f, end, Every(3f));
+                    if (end.Ok)
+                    {
+                        Controls.LookAt(Eyes.Of(act.Thing!.Place));
+                        yield return new WaitForSeconds(0.8f);
+                        Controls.LookAhead();
+                    }
                     break;
                 case Deed.Glance:
                     _glanced = Time.time;
@@ -411,7 +425,22 @@ namespace Live.Tools.Fair
             {
                 _reason = alarm.ToString();
             }
+            else if (_goal != null && Time.time > _cutChecked + 0.8f)
+            {
+                _cutChecked = Time.time;
+                _reason = Explorer.Cut(Eyes.Known, How(toShip), Eyes.Of(_goal.Value));
+            }
             return _reason;
+        }
+
+        private static bool CutOff(Vector3 goal)
+        {
+            if (Time.time < _cutChecked + 0.8f)
+            {
+                return false;
+            }
+            _cutChecked = Time.time;
+            return Explorer.Blocked(Eyes.Known, How(0), Eyes.Of(goal));
         }
 
         private static Func<string?> Every(float seconds)

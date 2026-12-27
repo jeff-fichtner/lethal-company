@@ -55,6 +55,7 @@ namespace Live.Tools.Fair
         private static EntranceTeleport[] _exits = new EntranceTeleport[0];
         private static MineshaftElevatorController? _lift;
         private static Light[] _lights = new Light[0];
+        private static readonly Dictionary<Turret, Func<Numbers, bool>> _turrets = new Dictionary<Turret, Func<Numbers, bool>>();
         private static List<(string kind, Vector3 at, int id)> _traps = new List<(string, Vector3, int)>();
 
         /// <summary>In the elevator's cabin: the ground moves, and is no way.</summary>
@@ -76,11 +77,16 @@ namespace Live.Tools.Fair
             _inside = new Known(Steps);
             _outside = new Known(Steps);
             _read = 0;
+            _turrets.Clear();
             Riding = false;
         }
 
+        /// <summary>What was known at the end of the last day, for looking at a practice day afterwards.</summary>
+        internal static Known? Last { get; private set; }
+
         public static void End()
         {
+            Last = _inside;
             _inside = null;
             _outside = null;
         }
@@ -177,6 +183,10 @@ namespace Live.Tools.Fair
             }
             known.Look(sight, Shown(me.isInsideFactory), Time.time, Lit, Clear);
             Listen(known, me.isInsideFactory);
+            if (me.isInsideFactory)
+            {
+                Aimed(known);
+            }
             Scan(known);
         }
 
@@ -187,7 +197,45 @@ namespace Live.Tools.Fair
             _exits = Object.FindObjectsByType<EntranceTeleport>(FindObjectsSortMode.None);
             _lift = Object.FindObjectOfType<MineshaftElevatorController>();
             _lights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Where(l => l.enabled && l.intensity > 0.1f && l.type != LightType.Directional).ToArray();
-            _traps = StateTools.Hazards().Select(h => (h.kind, h.at, h.at.GetHashCode())).ToList();
+            _traps = StateTools.Hazards().Where(h => h.kind != "turret").Select(h => (h.kind, h.at, h.at.GetHashCode())).ToList();
+            foreach (var turret in Object.FindObjectsByType<Turret>(FindObjectsSortMode.None).Where(t => !_turrets.ContainsKey(t)))
+            {
+                _turrets[turret] = Fire(turret);
+            }
+        }
+
+        /// <summary>A turret stands still and turns in its arc: whoever has seen it sees where it can shoot.</summary>
+        private static Func<Numbers, bool> Fire(Turret turret)
+        {
+            var known = new Dictionary<(int, int, int), bool>();
+            var eye = turret.centerPoint.position;
+            var ahead = Vector3.ProjectOnPlane(turret.forwardFacingPos.forward, Vector3.up);
+            return place =>
+            {
+                var key = (Mathf.RoundToInt(place.X * 2), Mathf.RoundToInt(place.Y), Mathf.RoundToInt(place.Z * 2));
+                if (!known.TryGetValue(key, out var covered))
+                {
+                    var to = Of(place) + (Vector3.up * 1.2f);
+                    covered = Vector3.Angle(Vector3.ProjectOnPlane(to - eye, Vector3.up), ahead) < turret.rotationRange + 8
+                        && !Physics.Linecast(eye, to, Blocks & ~LayerMask.GetMask("InteractableObject"), QueryTriggerInteraction.Ignore);
+                    known[key] = covered;
+                }
+                return covered;
+            };
+        }
+
+        /// <summary>One it aims at hears it beep and sees its light.</summary>
+        private static void Aimed(Known known)
+        {
+            foreach (var turret in _turrets.Where(t => t.Key != null && t.Key.turretMode != TurretMode.Detection && Vector3.Distance(t.Key.centerPoint.position, Here.Feet) < 30 && t.Value(Of(Here.Feet))))
+            {
+                known.Marked(Gun(turret.Key, turret.Value), Time.time);
+            }
+        }
+
+        private static Thing Gun(Turret turret, Func<Numbers, bool> covers)
+        {
+            return new Thing(turret.GetInstanceID(), Sort.Trap, "turret", Of(turret.centerPoint.position), 25) { Doing = (int)turret.turretMode, Covers = covers };
         }
 
         private static void LookAtTheGround(Known known, Transform camera)
@@ -257,6 +305,13 @@ namespace Live.Tools.Fair
             foreach (var (kind, at, id) in _traps)
             {
                 yield return new Thing(id, Sort.Trap, kind, Of(at + (Vector3.up * 0.15f)), kind == "mine" ? 10 : 20);
+            }
+            foreach (var turret in _turrets)
+            {
+                if (turret.Key != null)
+                {
+                    yield return Gun(turret.Key, turret.Value);
+                }
             }
             foreach (var door in _doors)
             {

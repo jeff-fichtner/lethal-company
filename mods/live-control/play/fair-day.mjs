@@ -26,7 +26,7 @@ export async function picture(folder, name) {
   }
 }
 
-export async function playDay({ moon, folder, aboard = 0.62, entrance = 0, fetch = false, tell = console.log }) {
+export async function playDay({ moon, folder, aboard = 0.62, entrance = 0, fetch = false, tell = console.log, over: whenOver }) {
   await call("fair_ship", { act: "fly", moon });
   await call("fair_ship", { act: "land" });
   const landed = await until("landed", 120);
@@ -51,13 +51,14 @@ export async function playDay({ moon, folder, aboard = 0.62, entrance = 0, fetch
     await pause(3);
   }
   const over = await run();
+  await whenOver?.();
   if (over.alive && over.phase === "landed") {
     await picture(folder, "home");
     await call("fair_ship", { act: "take_off" });
   }
   const end = await until("orbit", 240);
   await pause(12);
-  return { ...(await run()), alive: over.alive, startedWith: landed.ship.value, endedAt: end.time };
+  return { ...(await run()), alive: over.alive, healthThen: over.health, startedWith: landed.ship.value, endedAt: end.time };
 }
 
 if (process.argv[1].endsWith("fair-day.mjs")) {

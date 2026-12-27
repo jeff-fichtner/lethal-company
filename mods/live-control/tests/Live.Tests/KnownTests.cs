@@ -147,7 +147,7 @@ public class KnownTests
         var used = typeof(Explorer).Assembly.GetReferencedAssemblies().Select(a => a.Name);
         Assert.DoesNotContain(used, name => name!.StartsWith("UnityEngine") || name.StartsWith("Assembly-CSharp"));
         var parameters = typeof(Explorer).GetMethods().Where(m => m.DeclaringType == typeof(Explorer)).SelectMany(m => m.GetParameters());
-        Assert.All(parameters, p => Assert.Contains(p.ParameterType, new[] { typeof(Known), typeof(Self), typeof(float) }));
+        Assert.All(parameters, p => Assert.Contains(p.ParameterType, new[] { typeof(Known), typeof(Self), typeof(float), typeof(Vector3) }));
     }
 
     internal static Known Room()

@@ -71,6 +71,9 @@ namespace Live.Tools.Thinking
 
         public Vector3? Place { get; }
 
+        /// <summary>Through the danger, as nothing else is left.</summary>
+        public bool Forced { get; set; }
+
         public override string ToString()
         {
             return $"{Deed}{(Thing == null ? "" : $" {Thing.Name}")}: {Why}";
@@ -101,8 +104,20 @@ namespace Live.Tools.Thinking
         // Later than this in the day, waiting is as deadly.
         private const float LastChance = 0.8f;
 
-        // As near as something slow is let come before one goes around it.
-        private const float Lured = 7;
+        // A slow one is still about where it was, long after it was last noticed.
+        private const float SlowWary = 120f;
+
+        // Its pace as a part of the player's.
+        private const float SlowPace = 0.15f;
+
+        // When the way home comes this near to something slow, it is time to take it.
+        private const float Closing = 13f;
+
+        // As near as something slow is let come in a corner without another way out.
+        private const float Cornered = 6f;
+
+        // Places tried for luring it out of the way.
+        private const int Lures = 14;
 
         // Metres worth walking past an opening of one place for a wide one.
         private const float Corner = 60f;
@@ -110,6 +125,11 @@ namespace Live.Tools.Thinking
         /// <summary>The danger to deal with now, or null when the errand can go on.</summary>
         public static Act? Alarm(Known known, Self self)
         {
+            var aimed = known.Of(Sort.Trap).FirstOrDefault(t => t.Doing > 0 && t.At > self.Now - 1.5f && t.Covers != null && t.Covers(self.Place));
+            if (aimed != null)
+            {
+                return OutOfFire(known, self, aimed);
+            }
             var near = known.Of(Sort.Monster)
                 .Where(m => m.At > self.Now - 4)
                 .Select(m => (monster: m, nature: Nature.Of(m.Name, m.Doing), far: Vector3.Distance(m.Place, self.Place)))
@@ -124,7 +144,7 @@ namespace Live.Tools.Thinking
                     case Response.Stare when !monster.Heard: return new Act(Deed.Stare, why, monster);
                     case Response.Glance when !monster.Heard: return new Act(Deed.Glance, why, monster);
                     case Response.Freeze when !monster.Heard: return new Act(Deed.Freeze, why, monster);
-                    case Response.StepAway: return Hide(known, self, monster, why);
+
                     case Response.Leave: return Out(known, self, why) ?? Hide(known, self, monster, why);
                 }
             }
@@ -159,9 +179,15 @@ namespace Live.Tools.Thinking
             {
                 return Out(known, self, "it can't carry more") ?? Look(known, self, ground, float.PositiveInfinity) ?? Lost();
             }
-            var opening = Look(known, self, ground, left / 2);
+            var slow = FromSlow(known, self, ground);
+            if (slow != null)
+            {
+                return slow;
+            }
+            var back = Backs(known, self);
+            var opening = Look(known, self, ground, left / 2, back);
             var piece = known.Of(Sort.Scrap)
-                .Where(s => !known.GivenUp(s.Id) && !Guarded(known, s, self.Now))
+                .Where(s => !known.GivenUp(s.Id) && !Guarded(known, s, self.Now) && back(s.Place))
                 .Select(s => (thing: s, metres: ground.To(s.Place)))
                 .Where(s => s.metres < left / 2 && !Barred(ground, s.thing.Place))
                 // A piece for both hands ends the round, so it comes last.
@@ -184,17 +210,141 @@ namespace Live.Tools.Thinking
             return Out(known, self, "nothing more to find") ?? Lost();
         }
 
+        /// <summary>Why an errand to a place is off: something slow is about to stand in the way there or home.</summary>
+        public static string? Cut(Known known, Self self, Vector3 goal)
+        {
+            if (!Slow(known, self.Now).Any())
+            {
+                return null;
+            }
+            var ground = known.Ground.From(self.Place, self.BothHands, Dangers(known, self.Now));
+            return Barred(ground, goal) ? "the way there is cut off" : FromSlow(known, self, ground)?.Why;
+        }
+
+        /// <summary>Whether every way to a place leads close by something slow.</summary>
+        public static bool Blocked(Known known, Self self, Vector3 goal)
+        {
+            return Slow(known, self.Now).Any() && Barred(known.Ground.From(self.Place, self.BothHands, Dangers(known, self.Now)), goal);
+        }
+
+        private static IEnumerable<Thing> Slow(Known known, float now)
+        {
+            return known.Of(Sort.Monster).Where(m => m.At > now - SlowWary && Nature.Of(m.Name, m.Doing).answer == Response.StepAway);
+        }
+
+        /// <summary>
+        /// Something slow is never to come between the player and the way out: before that one goes home, and after it one
+        /// draws it to where one gets around it.
+        /// </summary>
+        private static Act? FromSlow(Known known, Self self, KnownGround.Distances ground)
+        {
+            var slow = Slow(known, self.Now).OrderBy(m => Vector3.Distance(m.Place, self.Place)).ToList();
+            var exit = slow.Count == 0 ? null : known.Of(Sort.Exit).Where(e => ground.To(e.Place) != null).OrderBy(e => ground.To(e.Place)).FirstOrDefault();
+            if (exit == null)
+            {
+                return null;
+            }
+            if (Barred(ground, exit.Place))
+            {
+                return Draw(known, self, ground, slow[0], exit);
+            }
+            var dangers = Dangers(known, self.Now);
+            foreach (var one in slow)
+            {
+                var clear = known.Ground.Clearance(self.Place, exit.Place, self.BothHands, dangers, one.Place, SlowPace, Closing);
+                if (clear < Closing)
+                {
+                    return new Act(Deed.GoOut, $"{one.Name} comes within {clear:0} m of the way out", exit);
+                }
+            }
+            return null;
+        }
+
+        /// <summary>It always comes straight after the player: waits where that leaves the way out free.</summary>
+        private static Act Draw(Known known, Self self, KnownGround.Distances ground, Thing slow, Thing exit)
+        {
+            var why = $"{slow.Name} in the way out, {Vector3.Distance(slow.Place, self.Place):0} m away";
+            if (self.DayPart > LastChance)
+            {
+                return new Act(Deed.GoOut, $"{why}, and no time left", exit) { Forced = true };
+            }
+            var berth = Nature.Of(slow.Name, slow.Doing).berth;
+            var others = Dangers(known, self.Now).Where(d => Vector3.Distance(d.Center, slow.Place) > 0.5f).ToList();
+            var places = ground.All().Where(p => p.metres < 90).OrderBy(p => p.metres).ToList();
+            foreach (var (place, _) in places.Where((_, i) => i % Math.Max(1, places.Count / Lures) == 0))
+            {
+                var course = known.Ground.Way(slow.Place, place, false, others);
+                if (course == null || Way.Length(course) < berth + 1)
+                {
+                    continue;
+                }
+                var there = others.Append(new Danger(slow.Name, Before(course, berth + 0.5f), berth, 60, walks: true)).ToList();
+                if (!Barred(known.Ground.From(place, self.BothHands, there), exit.Place))
+                {
+                    return new Act(Deed.Hide, $"{why}, draws it here", slow, place);
+                }
+            }
+            var near = known.Ground.Between(slow.Place, self.Place, berth + 1);
+            return near < Cornered && self.Health > 70
+                ? new Act(Deed.GoOut, $"{why}, cornered", exit) { Forced = true }
+                : Hide(known, self, slow, why);
+        }
+
+        /// <summary>The place some metres before the end of a way.</summary>
+        private static Vector3 Before(IReadOnlyList<Vector3> way, float metres)
+        {
+            for (var i = way.Count - 1; i > 0; i--)
+            {
+                var far = Vector3.Distance(way[i], way[i - 1]);
+                if (far >= metres)
+                {
+                    return Vector3.Lerp(way[i], way[i - 1], metres / far);
+                }
+                metres -= far;
+            }
+            return way[0];
+        }
+
+        /// <summary>Whether one still gets home from a place once something slow has come some metres on.</summary>
+        private static Func<Vector3, bool> Backs(Known known, Self self)
+        {
+            var slow = Slow(known, self.Now).ToList();
+            var exit = slow.Count == 0 ? null : known.Of(Sort.Exit).OrderBy(e => Vector3.Distance(e.Place, self.Place)).FirstOrDefault();
+            if (exit == null)
+            {
+                return _ => true;
+            }
+            var swollen = Dangers(known, self.Now)
+                .Select(d => slow.Any(s => Vector3.Distance(s.Place, d.Center) < 0.1f) ? new Danger(d.Name, d.Center, d.Radius + 4, d.Weight, walks: true) : d)
+                .ToList();
+            var home = known.Ground.From(exit.Place, self.BothHands, swollen);
+            return place => !Barred(home, place);
+        }
+
+        private static Act OutOfFire(Known known, Self self, Thing turret)
+        {
+            var cover = known.Ground.From(self.Place, self.BothHands, new List<Danger>()).All()
+                .Where(p => !turret.Covers!(p.place))
+                .OrderBy(p => p.metres)
+                .Select(p => (Vector3?)p.place)
+                .FirstOrDefault();
+            return new Act(Deed.Hide, "a turret aims", turret, cover ?? self.Place);
+        }
+
         public static List<Danger> Dangers(Known known, float now)
         {
             return known.Things
-                .Where(t => t.Sort == Sort.Trap || t.At > now - Wary)
-                .Select(Nature.Danger)
-                .Where(d => d != null)
-                .Select(d => d!.Value)
+                .Where(t => t.Sort == Sort.Trap || t.At > now - Wary || (t.At > now - SlowWary && Nature.Of(t.Name, t.Doing).answer == Response.StepAway))
+                .Select(t => (thing: t, danger: Nature.Danger(t)))
+                .Where(d => d.danger != null)
+                .Select(d => Nature.Of(d.thing.Name, d.thing.Doing).answer == Response.StepAway && d.thing.Sort == Sort.Monster
+                    // It creeps on while nobody looks.
+                    ? new Danger(d.danger!.Value.Name, d.danger.Value.Center, d.danger.Value.Radius + Math.Min(6, (now - d.thing.At) * 0.35f), d.danger.Value.Weight, walks: true)
+                    : d.danger!.Value)
                 .ToList();
         }
 
-        private static Act? Look(Known known, Self self, KnownGround.Distances ground, float most)
+        private static Act? Look(Known known, Self self, KnownGround.Distances ground, float most, Func<Vector3, bool>? back = null)
         {
             var openings = known.Ground.Openings()
                 .Select(o => (place: o.place, metres: ground.To(o.place), size: (float)o.size, door: (Thing?)null))
@@ -204,7 +354,7 @@ namespace Live.Tools.Thinking
                 .Concat(known.Of(Sort.Lift)
                     .Where(l => !known.GivenUp(l.Id))
                     .Select(l => (place: l.Place, metres: ground.To(l.Place), size: 1f, door: (Thing?)l)))
-                .Where(o => o.metres < most && !Barred(ground, o.place))
+                .Where(o => o.metres < most && !Barred(ground, o.place) && (back == null || back(o.place)))
                 // Wide openings lead on, small ones are mostly corners of a room already seen; the nearest first keeps the way short.
                 // Another floor comes once this one is done.
                 .OrderBy(o => o.door?.Sort == Sort.Lift)
@@ -237,19 +387,9 @@ namespace Live.Tools.Thinking
                 .OrderBy(e => e.metres)
                 .Select(e => e.thing)
                 .FirstOrDefault();
-            if (exit != null && Barred(ground, exit.Place) && self.DayPart < LastChance)
+            if (exit != null && Barred(ground, exit.Place) && Slow(known, self.Now).OrderBy(m => Vector3.Distance(m.Place, self.Place)).FirstOrDefault() is Thing bar)
             {
-                // It comes slowly after one: from far back in the building it leaves the way free.
-                var bar = known.Of(Sort.Monster)
-                    .Where(m => m.At > self.Now - Wary && Nature.Of(m.Name, m.Doing).answer == Response.StepAway)
-                    .OrderBy(m => Vector3.Distance(m.Place, self.Place))
-                    .FirstOrDefault();
-                if (bar != null)
-                {
-                    return Vector3.Distance(bar.Place, self.Place) < Lured
-                        ? Hide(known, self, bar, $"{why}, {bar.Name} in the way")
-                        : new Act(Deed.StandStill, $"{why}, waits for {bar.Name} to come nearer");
-                }
+                return Draw(known, self, ground, bar, exit);
             }
             if (exit != null)
             {

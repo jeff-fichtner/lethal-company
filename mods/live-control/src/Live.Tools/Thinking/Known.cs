@@ -53,6 +53,9 @@ namespace Live.Tools.Thinking
         /// <summary>Only heard: the place is rough.</summary>
         public bool Heard { get; set; }
 
+        /// <summary>For a turret: whether a place lies in its line of fire.</summary>
+        public Func<Vector3, bool>? Covers { get; set; }
+
         public Thing Copy()
         {
             return (Thing)MemberwiseClone();

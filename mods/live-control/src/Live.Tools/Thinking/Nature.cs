@@ -43,7 +43,7 @@ namespace Live.Tools.Thinking
                 case "Centipede": return (Response.Leave, doing > 1 ? 10 : 0, 4);
                 case "Hoarding bug": return (Response.Leave, doing == 2 ? 14 : 0, 3);
                 case "Puffer": return (Response.Avoid, 0, 5);
-                case "Blob": return (Response.StepAway, 4, 5);
+                case "Blob": return (Response.StepAway, 9, 9);
                 case "Jester": return (Response.Leave, doing > 0 ? 200 : 0, 8);
                 case "Girl": return (Response.Leave, 60, 0);
                 case "Nutcracker": return doing == 1 ? (Response.Freeze, 20, 12) : (Response.Leave, doing == 2 ? 30 : 12, 12);
@@ -76,7 +76,7 @@ namespace Live.Tools.Thinking
                 {
                     case "mine": return new Danger(thing.Name, thing.Place, 1.9f, 60);
                     case "spikes": return new Danger(thing.Name, thing.Place, 2.2f, 60);
-                    default: return new Danger(thing.Name, thing.Place, 10, 10);
+                    default: return new Danger(thing.Name, thing.Place, thing.Covers == null ? 10 : 30, 16, covers: thing.Covers);
                 }
             }
             if (thing.Sort != Sort.Monster)
@@ -84,7 +84,7 @@ namespace Live.Tools.Thinking
                 return null;
             }
             var (answer, _, berth) = Of(thing.Name, thing.Doing);
-            return berth > 0 ? new Danger(thing.Name, thing.Place, berth, answer == Response.StepAway ? 60 : 6) : (Danger?)null;
+            return berth > 0 ? new Danger(thing.Name, thing.Place, berth, answer == Response.StepAway ? 60 : 6, walks: true) : (Danger?)null;
         }
     }
 }
