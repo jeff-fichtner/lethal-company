@@ -95,7 +95,7 @@ public class ExplorerTests
     [Fact]
     public void NarrowStairs_AreAWayOn()
     {
-        var known = new KnownGround((_, b) => b.X is >= 0 and <= 9 && b.Z is >= 0 and <= 1.6f);
+        var known = new KnownGround((_, b) => b.X is >= 0 and <= 9 && b.Z is >= 0 and <= 1.4f);
         for (var x = 0f; x <= 4.5f; x += 0.75f)
         {
             known.Add(new Vector3(x, MathF.Max(0, x - 2), 0));
