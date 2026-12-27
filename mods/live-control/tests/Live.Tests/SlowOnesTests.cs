@@ -17,8 +17,16 @@ public class SlowOnesTests
     public void NearTheWayHome_TheRoundEnds()
     {
         var known = Corridor(-30, 30, Blob(0));
-        var act = Explorer.Next(With(known, KnownTests.Piece(1, -14, 0)), At(-12));
+        var act = Explorer.Next(With(known, KnownTests.Piece(1, -12, 0)), At(-10));
         Assert.Equal((Deed.GoOut, false), (act.Deed, act.Forced));
+        Assert.True(act.Passes);
+    }
+
+    [Fact]
+    public void JustOutsideItsReach_ThePieceOnTheWayHomeIsTaken()
+    {
+        var known = Corridor(-30, 30, Blob(0));
+        Assert.Equal(Deed.Take, Explorer.Next(With(known, KnownTests.Piece(1, -14, 0)), At(-12)).Deed);
     }
 
     [Fact]

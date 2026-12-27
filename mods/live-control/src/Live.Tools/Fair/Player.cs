@@ -20,6 +20,10 @@ namespace Live.Tools.Fair
         private const int Alarms = 3;
         private const float BreathOutside = 12f;
 
+        // What creeps half a metre a second is out of the way after this, and the way to the ship and back takes four times as long.
+        private const float SlowBreath = 25f;
+        private const int Waits = 2;
+
         // As many ends of seen floor in one direction are worth a stop for a look.
         private const int Worth = 6;
 
@@ -32,14 +36,23 @@ namespace Live.Tools.Fair
         // Metres a second, ladders and doors on the way included.
         private const float SlowestWalk = 1.8f;
 
+        // The way between ship and building as often as it has to fit into the rest of the day for an opened gate to be worth it.
+        private const float GateTrip = 2.6f;
+
         // Seconds in one place without a reason to wait there.
         private const float Patience = 20;
 
         // Steps it takes onto floor no look has shown, at one opening.
         private const int Gropes = 3;
 
+        // As long after it knew of no way on, it feels for one with its feet at every opening, not on stairs alone.
+        private const float Lost = 40;
+
         private static readonly List<string> Log = new List<string>();
         private static Standstill _still = new Standstill(Patience);
+
+        // When it last knew of no way on.
+        private static float _lostAt = float.NegativeInfinity;
         private static readonly System.Random Dice = new System.Random();
         private static float _glanced;
         private static int _glances;
@@ -59,6 +72,10 @@ namespace Live.Tools.Fair
 
         // A monster drove it out of the building.
         private static bool _fled;
+
+        // Something slow stands near the way in, and how often it has waited for it to go.
+        private static bool _slowOne;
+        private static int _waits;
         private static float _stung = -100;
         private static int _health;
         private static float _checked;
@@ -92,6 +109,8 @@ namespace Live.Tools.Fair
             _still = new Standstill(Patience);
             _workedOut = false;
             _fled = false;
+            _slowOne = false;
+            _waits = 0;
             _powerless = false;
             _gates.Clear();
             _carried.Clear();
@@ -117,6 +136,7 @@ namespace Live.Tools.Fair
             }
             var round = 0;
             var emptyRounds = 0;
+            var opened = false;
             var before = Here.Stored.Sum(i => i.scrapValue);
             while (Here.Alive && Here.Landed)
             {
@@ -128,7 +148,9 @@ namespace Live.Tools.Fair
                 }
                 var doors = Eyes.Entrances();
                 var home = Vector3.Distance(Here.Round.middleOfShipNode.position, doors[0].entrancePoint.position);
-                var walk = (Vector3.Distance(Here.Feet, doors[0].entrancePoint.position) + (1.6f * home)) * 1.4f;
+                // For a gate just opened there is only the way there, the way back and a while behind it.
+                var walk = opened ? GateTrip * home : (Vector3.Distance(Here.Feet, doors[0].entrancePoint.position) + (1.6f * home)) * 1.4f;
+                opened = false;
                 if (Here.DayPart + (walk * DayPerMetre) > Aboard || Here.Me.health < Explorer.Hurt || _alarms > Alarms || emptyRounds > 3)
                 {
                     Tell($"stays aboard: {Here.Me.health} health, {_alarms} alarms");
@@ -161,15 +183,26 @@ namespace Live.Tools.Fair
                     yield return new WaitForSeconds(BreathOutside);
                     continue;
                 }
+                if (_slowOne && !Here.Me.isInsideFactory && !Here.Me.twoHanded && How(0).Load < Explorer.GoodLoad && _waits < Waits)
+                {
+                    _slowOne = false;
+                    _watched = false;
+                    Tell($"waits outside the door until the slow one is gone, {++_waits} of {Waits}");
+                    Controls.Stand();
+                    yield return new WaitForSeconds(SlowBreath);
+                    continue;
+                }
+                _slowOne = false;
                 _fled = false;
                 emptyRounds = Here.Carried.Any(i => i.itemProperties.isScrap) ? 0 : emptyRounds + 1;
                 yield return ToTheShip();
-                if (Here.OnShip && !_powerless && Eyes.Gates().Count > 0 && Here.DayPart + (2.6f * home * DayPerMetre) < Aboard)
+                if (Here.OnShip && !_powerless && Eyes.Gates().Count > 0 && Here.DayPart + ((GateTrip + 0.3f) * home * DayPerMetre) < Aboard)
                 {
                     var gates = Eyes.Gates();
                     Tell($"types the codes of the gates it saw shut: {string.Join(", ", gates.Select(g => g.Name).Distinct())}");
                     yield return TerminalTools.Type(string.Join(";", gates.Select(g => g.Name).Distinct()));
                     gates.ForEach(Eyes.Inside.Opened);
+                    opened = true;
                     _workedOut = false;
                     _watched = false;
                     emptyRounds = 0;
@@ -255,6 +288,7 @@ namespace Live.Tools.Fair
             ground.Changed();
             if (lost)
             {
+                _lostAt = Time.time;
                 ground.LookAgain();
             }
             else if (times > 1)
@@ -361,6 +395,7 @@ namespace Live.Tools.Fair
                     Tell($"rode the elevator: {end.Ok} {end.Why}");
                     break;
                 case Deed.GoOut:
+                    _slowOne = act.Passes;
                     if (act.Why.Contains(" away, doing"))
                     {
                         _alarms++;
@@ -439,6 +474,11 @@ namespace Live.Tools.Fair
                     yield break;
                 }
                 var (to, stairs) = onward.Value;
+                if (!stairs && Time.time > _lostAt + Lost)
+                {
+                    // A look around shows it, or it is a nook.
+                    yield break;
+                }
                 var spot = Eyes.Of(to);
                 Controls.LookAt(spot + (Vector3.down * (stairs ? 0.6f : 0)));
                 yield return new WaitForSeconds(0.35f);

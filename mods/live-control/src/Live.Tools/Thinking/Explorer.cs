@@ -80,6 +80,9 @@ namespace Live.Tools.Thinking
         /// <summary>How far the errand is, in metres on foot.</summary>
         public float Metres { get; set; } = 30;
 
+        /// <summary>What drives one out is slow and goes elsewhere once nobody is there: worth a wait at the door.</summary>
+        public bool Passes { get; set; }
+
         /// <summary>Through the danger, as nothing else is left.</summary>
         public bool Forced { get; set; }
 
@@ -129,8 +132,9 @@ namespace Live.Tools.Thinking
         // Its pace as a part of the player's.
         private const float SlowPace = 0.15f;
 
-        // When the way home comes this near to something slow, it is time to take it.
-        private const float Closing = 13f;
+        // When the way home comes this near to something slow, it is time to take it: its berth, and what it creeps while one decides.
+        private const float Closing = 10.5f;
+
 
         // As near as something slow is let come in a corner without another way out.
         private const float Cornered = 6f;
@@ -344,7 +348,7 @@ namespace Live.Tools.Thinking
                 var clear = known.Ground.Clearance(self.Place, exit.Place, self.BothHands, dangers, one.Place, SlowPace, Closing);
                 if (clear < Closing)
                 {
-                    return new Act(Deed.GoOut, $"{one.Name} comes within {clear:0} m of the way out", exit);
+                    return new Act(Deed.GoOut, $"{one.Name} comes within {clear:0} m of the way out", exit) { Passes = true };
                 }
             }
             return null;
