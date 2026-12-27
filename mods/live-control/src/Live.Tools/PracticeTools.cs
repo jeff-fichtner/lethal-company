@@ -30,7 +30,7 @@ namespace Live.Tools
             };
         }
 
-        private static string Tell(GrabbableObject piece, Known known, DoorLock[] doors, Vector3 entrance, List<(System.Numerics.Vector3 place, int size)> openings)
+        private static string Tell(GrabbableObject piece, Known known, DoorLock[] doors, Vector3 entrance, List<(System.Numerics.Vector3 place, int size, bool stairs)> openings)
         {
             var at = piece.transform.position;
             var head = $"{piece.itemProperties.itemName} {piece.scrapValue}{(piece.itemProperties.twoHanded ? " two-handed" : "")} at {Place(at)}{(known.Find(piece.GetInstanceID()) != null ? " KNOWN" : "")}{(known.GivenUp(piece.GetInstanceID()) ? " given up" : "")}";

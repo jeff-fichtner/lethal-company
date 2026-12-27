@@ -143,6 +143,12 @@ namespace Live.Tools.Thinking
         // This near to the way walked, one has seen what there is.
         private const float Passed = 7;
 
+        // Doors and stairs lead on like an opening this wide.
+        private const float Wide = 10;
+
+        // The middle of a door is this high above its foot.
+        private const float DoorMiddle = 1.6f;
+
         // Metres worth walking past an opening of one place for a wide one.
         private const float Corner = 150f;
 
@@ -378,24 +384,25 @@ namespace Live.Tools.Thinking
         private static Act? Look(Known known, Self self, KnownGround.Distances ground, float most, Func<Vector3, bool>? back = null)
         {
             var openings = known.Ground.Openings()
-                .Select(o => (place: o.place, metres: ground.To(o.place), size: (float)o.size, door: (Thing?)null))
+                .Select(o => (place: o.place, metres: ground.To(o.place), size: o.stairs ? MathF.Max(o.size, Wide) : o.size, door: (Thing?)null, o.stairs))
                 .Concat(known.Of(Sort.Door)
                     .Where(d => d.Doing == 0 && !known.GivenUp(d.Id))
-                    .Select(d => (place: d.Place, metres: ground.To(d.Place), size: 8f, door: (Thing?)d)))
+                    .Select(d => (thing: d, foot: d.Place - (Vector3.UnitY * DoorMiddle)))
+                    .Select(d => (place: d.foot, metres: ground.To(d.foot), size: Wide, door: (Thing?)d.thing, stairs: false)))
                 .Concat(known.Of(Sort.Lift)
                     .Where(l => !known.GivenUp(l.Id))
-                    .Select(l => (place: l.Place, metres: ground.To(l.Place), size: 1f, door: (Thing?)l)))
+                    .Select(l => (place: l.Place, metres: ground.To(l.Place), size: 1f, door: (Thing?)l, stairs: false)))
                 .Where(o => o.metres < most && !Barred(ground, o.place) && !UnderFire(known, o.place) && (back == null || back(o.place)))
                 // Wide openings lead on, small ones are mostly corners of a room already seen; the nearest first keeps the way short.
                 // Another floor comes once this one is done.
                 .OrderBy(o => o.door?.Sort == Sort.Lift)
-                .ThenBy(o => o.metres + (Corner / o.size) + (o.door == null ? Leftover(known.Ground.FromTrail(o.place)) : 0))
+                .ThenBy(o => o.metres + (Corner / o.size) + (o.door == null && !o.stairs ? Leftover(known.Ground.FromTrail(o.place)) : 0))
                 .ToList();
             if (openings.Count == 0)
             {
                 return null;
             }
-            var (place, metres, size, door) = openings[0];
+            var (place, metres, _, door, _) = openings[0];
             if (door != null)
             {
                 return new Act(door.Sort == Sort.Lift ? Deed.Ride : Deed.OpenDoor, $"{metres:0} m away", door, place) { Metres = metres ?? 30 };

@@ -85,6 +85,25 @@ public class ExplorerTests
         Assert.All(way, corner => Assert.True(corner.Length() > 1.8f));
     }
 
+    [Fact]
+    public void ShutDoor_IsOpenedThoughItsMiddleHangsHighAboveTheFloor()
+    {
+        var door = new Thing(6, Sort.Door, "door", new Vector3(3, 1.7f, 1), 25);
+        Assert.Equal(Deed.OpenDoor, Explorer.Next(Facility(door), new Self()).Deed);
+    }
+
+    [Fact]
+    public void NarrowStairs_AreAWayOn()
+    {
+        var known = new KnownGround((_, b) => b.X is >= 0 and <= 9 && b.Z is >= 0 and <= 1.6f);
+        for (var x = 0f; x <= 4.5f; x += 0.75f)
+        {
+            known.Add(new Vector3(x, MathF.Max(0, x - 2), 0));
+            known.Add(new Vector3(x, MathF.Max(0, x - 2), 0.75f));
+        }
+        Assert.Contains(known.Openings(), o => o.stairs && o.place.X > 3);
+    }
+
     private static Known Facility(params Thing[] things)
     {
         var known = KnownTests.Room();

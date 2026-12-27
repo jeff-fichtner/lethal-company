@@ -26,6 +26,9 @@ namespace Live.Tools.Thinking
         // Down a drop one can't be sure to come back.
         private const float NoWayBack = 30;
 
+        // A rise from one place to the next that only stairs and ramps have.
+        private const float Slope = 0.35f;
+
         // Smaller openings are gaps in what was looked at, not ways on.
         private const int LeastOpening = 3;
 
@@ -353,11 +356,21 @@ namespace Live.Tools.Thinking
             return far < danger.Radius ? danger.Weight * (1 - (far / danger.Radius) + 0.2f) * Step : 0;
         }
 
-        /// <summary>Where seen ground goes on into what has not been seen: a place at each opening, and how wide it is.</summary>
-        public List<(Vector3 place, int size)> Openings()
+        /// <summary>Whether a place lies on stairs or a ramp.</summary>
+        private bool Slopes((int, int, int) cell)
+        {
+            return Enumerable.Range(0, Directions.Length)
+                .Any(i => Neighbour(cell, i) is (int, int, int) next && MathF.Abs(_cells[next].Y - _cells[cell].Y) > Slope);
+        }
+
+        /// <summary>
+        /// Where seen ground goes on into what has not been seen: a place at each opening, how wide it is, and whether it is
+        /// on stairs, which lead on however narrow they are.
+        /// </summary>
+        public List<(Vector3 place, int size, bool stairs)> Openings()
         {
             var edge = new HashSet<(int, int, int)>(_cells.Keys.Where(k => !_done.Contains(k) && Leads(k)));
-            var openings = new List<(Vector3, int)>();
+            var openings = new List<(Vector3, int, bool)>();
             while (edge.Count > 0)
             {
                 var first = edge.First();
@@ -377,14 +390,15 @@ namespace Live.Tools.Thinking
                         }
                     }
                 }
-                if (group.Count >= LeastOpening)
+                var step = group.Where(c => Slopes(c)).Select(c => ((int, int, int)?)c).FirstOrDefault();
+                if (step != null || group.Count >= LeastOpening)
                 {
-                    openings.Add((_cells[group[group.Count / 2]], group.Count));
+                    openings.Add((_cells[step ?? group[group.Count / 2]], group.Count, step != null));
                 }
             }
             foreach (var ladder in _crossings.Where(c => c.Ladder && Nearest(c.To, 2) == null))
             {
-                openings.Add((ladder.To, LeastOpening));
+                openings.Add((ladder.To, LeastOpening, false));
             }
             return openings;
         }
