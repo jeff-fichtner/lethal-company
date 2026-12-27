@@ -43,6 +43,9 @@ namespace Live.Tools.Fair
         // Everything it could get to from that door has been looked at.
         private static bool _workedOut;
 
+        // The shut gates it has told of.
+        private static readonly HashSet<int> _gates = new HashSet<int>();
+
         // The building's power is off.
         private static bool _powerless;
 
@@ -81,6 +84,7 @@ namespace Live.Tools.Fair
             _workedOut = false;
             _fled = false;
             _powerless = false;
+            _gates.Clear();
             _carried.Clear();
             _health = Here.Me.health;
             Eyes.Begin();
@@ -151,7 +155,7 @@ namespace Live.Tools.Fair
                 _fled = false;
                 emptyRounds = Here.Carried.Any(i => i.itemProperties.isScrap) ? 0 : emptyRounds + 1;
                 yield return ToTheShip();
-                if (Here.OnShip && !_powerless && Eyes.Gates().Count > 0 && Here.DayPart + (3 * home * DayPerMetre) < Aboard)
+                if (Here.OnShip && !_powerless && Eyes.Gates().Count > 0 && Here.DayPart + (2.6f * home * DayPerMetre) < Aboard)
                 {
                     var gates = Eyes.Gates();
                     Tell($"types the codes of the gates it saw shut: {string.Join(", ", gates.Select(g => g.Name).Distinct())}");
@@ -204,6 +208,10 @@ namespace Live.Tools.Fair
             var last = "";
             while (Here.Alive && Here.Me.isInsideFactory && Here.Landed)
             {
+                foreach (var gate in Eyes.Gates().Where(g => _gates.Add(g.Id)))
+                {
+                    Tell($"sees gate {gate.Name} shut");
+                }
                 var act = Explorer.Next(Eyes.Known, How(toShip));
                 if (act.Deed == Deed.Glance && Time.time < _glanced + GlanceAgain)
                 {
@@ -599,6 +607,7 @@ namespace Live.Tools.Fair
                 DayPart = Here.DayPart,
                 DayPerMetre = DayPerMetre,
                 DoorToShip = toShip,
+                TypesCodes = !_powerless,
                 Aboard = Aboard,
                 Now = Time.time,
             };

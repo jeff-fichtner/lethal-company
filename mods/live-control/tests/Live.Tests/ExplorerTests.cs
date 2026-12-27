@@ -164,6 +164,15 @@ public class ExplorerTests
         Assert.Equal(Deed.Explore, Explorer.Next(known, new Self { Place = Vector3.Zero, Inside = true }).Deed);
     }
 
+    [Fact]
+    public void ShutGate_SendsOneAboardForItsCode_WhileThereIsTimeForIt()
+    {
+        var known = Facility(new Thing(1, Sort.Gate, "f2", new Vector3(5, 3.6f, 3), 14));
+        Assert.Equal(Deed.GoOut, Explorer.Next(known, new Self { DayPart = 0.2f }).Deed);
+        Assert.Equal(Deed.Explore, Explorer.Next(known, new Self { DayPart = 0.42f }).Deed);
+        Assert.Equal(Deed.Explore, Explorer.Next(known, new Self { DayPart = 0.2f, TypesCodes = false }).Deed);
+    }
+
     private static Known Facility(params Thing[] things)
     {
         var known = KnownTests.Room();

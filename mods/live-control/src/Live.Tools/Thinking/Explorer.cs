@@ -36,6 +36,9 @@ namespace Live.Tools.Thinking
         /// <summary>The walk between this building's door and the ship, in metres.</summary>
         public float DoorToShip { get; set; } = 120;
 
+        /// <summary>A gate's code, typed at the ship's terminal, still opens it: not once the building's power is off.</summary>
+        public bool TypesCodes { get; set; } = true;
+
         /// <summary>When the player means to be aboard.</summary>
         public float Aboard { get; set; } = 0.54f;
 
@@ -150,6 +153,9 @@ namespace Live.Tools.Thinking
         // Doors and stairs lead on like an opening this wide.
         private const float Wide = 10;
 
+        // Metres to walk behind a gate that are worth the way for its code.
+        private const float Behind = 150;
+
         // As high as a piece may lie above the floor to be in reach.
         private const float Shelf = 2.6f;
 
@@ -253,6 +259,14 @@ namespace Live.Tools.Thinking
             if (laden && Out(known, self, $"a load worth {self.Load} goes aboard first") is Act aboard)
             {
                 return aboard;
+            }
+            // Behind a shut gate lies more than in the nooks on this side, as long as the day has room for the way to the ship and back.
+            var shut = known.Of(Sort.Gate).FirstOrDefault(g => g.Doing == 0);
+            if (shut != null && self.TypesCodes && (opening == null || (opening.Deed == Deed.Explore && !Passage(known, opening.Place!.Value)))
+                && inside - ((home ?? 60) * 2) - (self.DoorToShip * 2) > Behind
+                && Out(known, self, $"gate {shut.Name} is shut: its code is typed aboard") is Act away)
+            {
+                return away;
             }
             if (opening != null)
             {
@@ -449,6 +463,11 @@ namespace Live.Tools.Thinking
                 return new Act(door.Sort == Sort.Lift ? Deed.Ride : Deed.OpenDoor, $"{metres:0} m away", door, place) { Metres = metres ?? 30 };
             }
             return new Act(Deed.Explore, $"{metres:0} m away, {openings.Count} openings left", null, place) { Metres = metres ?? 30 };
+        }
+
+        private static bool Passage(Known known, Vector3 opening)
+        {
+            return known.Ground.Depth(opening) > Deep || known.Ground.Openings().Any(o => o.place == opening && (o.stairs || o.size >= Wide));
         }
 
         /// <summary>What is still unseen beside the way walked is a nook, passed by already: rooms not yet come near go first.</summary>
