@@ -128,6 +128,9 @@ namespace Live.Tools.Thinking
         // Metres left over that are too few to go on exploring before a big piece is fetched.
         private const float Spare = 70;
 
+        // This near to the way walked, one has seen what there is.
+        private const float Passed = 7;
+
         // Metres worth walking past an opening of one place for a wide one.
         private const float Corner = 150f;
 
@@ -368,7 +371,7 @@ namespace Live.Tools.Thinking
                 // Wide openings lead on, small ones are mostly corners of a room already seen; the nearest first keeps the way short.
                 // Another floor comes once this one is done.
                 .OrderBy(o => o.door?.Sort == Sort.Lift)
-                .ThenBy(o => o.metres + (Corner / o.size))
+                .ThenBy(o => o.metres + (Corner / o.size) + (o.door == null ? Leftover(known.Ground.FromTrail(o.place)) : 0))
                 .ToList();
             if (openings.Count == 0)
             {
@@ -380,6 +383,12 @@ namespace Live.Tools.Thinking
                 return new Act(door.Sort == Sort.Lift ? Deed.Ride : Deed.OpenDoor, $"{metres:0} m away", door, place) { Metres = metres ?? 30 };
             }
             return new Act(Deed.Explore, $"{metres:0} m away, {openings.Count} openings left", null, place) { Metres = metres ?? 30 };
+        }
+
+        /// <summary>What is still unseen beside the way walked is a nook, passed by already: rooms not yet come near go first.</summary>
+        private static float Leftover(float fromTrail)
+        {
+            return MathF.Max(0, Passed - fromTrail) * 10;
         }
 
         /// <summary>Whether every way there leads through something deadly.</summary>

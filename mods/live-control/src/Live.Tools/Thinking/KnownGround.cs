@@ -32,6 +32,9 @@ namespace Live.Tools.Thinking
         // Hidden behind a corner of its own, a spot seen from beside it stays a gap. It counts as explored once stood by.
         private const float StoodBy = 1.1f;
 
+        // What a look around from an opening doesn't show this near is a nook, not a way on.
+        private const float Nook = 2.4f;
+
         private static readonly (int x, int z)[] Directions = { (1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1) };
 
         private readonly Func<Vector3, Vector3, bool> _open;
@@ -75,6 +78,17 @@ namespace Live.Tools.Thinking
                 }
             }
             _stood = here;
+        }
+
+        /// <summary>The metres, as the crow flies, from a place to the nearest one the player has stood at.</summary>
+        public float FromTrail(Vector3 place)
+        {
+            var least = float.PositiveInfinity;
+            foreach (var stood in _trail.Keys)
+            {
+                least = MathF.Min(least, Vector3.DistanceSquared(_cells[stood], place));
+            }
+            return MathF.Sqrt(least);
         }
 
         /// <summary>From here one doesn't get on towards a place, whatever it looks like.</summary>
@@ -127,7 +141,7 @@ namespace Live.Tools.Thinking
         }
 
         /// <summary>Nothing more to find at a place: the openings near it are not offered again.</summary>
-        public void Explored(Vector3 place, float within = StoodBy)
+        public void Explored(Vector3 place, float within = Nook)
         {
             foreach (var cell in _cells)
             {
