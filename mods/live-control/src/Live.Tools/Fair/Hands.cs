@@ -108,7 +108,8 @@ namespace Live.Tools.Fair
         public static IEnumerator DropScrap(Outcome end)
         {
             var until = Time.time + 25;
-            while (Here.Alive && Time.time < until && Here.Carried.FirstOrDefault(i => i.itemProperties.isScrap) is GrabbableObject piece)
+            // With a piece for both hands nobody gets at the other slots: what is in the hands goes down first.
+            while (Here.Alive && Time.time < until && Here.Carried.Where(i => i.itemProperties.isScrap).OrderByDescending(i => i == Here.Me.currentlyHeldObjectServer).FirstOrDefault() is GrabbableObject piece)
             {
                 // Side by side: in a heap the upper pieces keep one from taking the lower ones.
                 yield return Moves.WalkStraight(FreeSpot(), 0.3f, new Outcome(), 2.5f);
