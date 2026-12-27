@@ -96,7 +96,7 @@ game on one commit (`7665523`), 46 minutes, no save loaded, nobody at the keys.
 
 | Day | Where | What happened | Aboard after it |
 |---|---|---|---|
-| 1 | Assurance | One piece (13) in seven hours; stood still once and got on | 13 |
+| 1 | Assurance | One piece (13) in six hours; stood still once and got on | 13 |
 | 2 | Assurance | Two rounds: soccer ball 70, laser pointer 78, large axle 38 | 199 |
 | 3 | Company, at 77% | Sold all of it for 152: **first quota met** (130), a day early | 0 |
 | 4 | Assurance | Two rounds: the Apparatus 80, magnifying glass 55, bottles 45 | 180 |
@@ -105,9 +105,9 @@ game on one commit (`7665523`), 46 minutes, no save loaded, nobody at the keys.
 | 7 | Company, at 100% | Sold all of it for 226 of 237: **fired, 11 short** | 0 |
 
 - It lived through all five days on a moon. The second quota was lost with the cookie pan: it would have made 256.
-- A better player goes back in for the pan, or shakes the flea off by leaving at once instead of exploring on for 18
-  seconds with it on the head. On day 1 and day 5 such a player finds more than one piece; 13 and 46 were what it saw.
+- A better player goes back in for the pan, or shakes the flea off by leaving at once: this one explored on for a quarter of
+  an hour of the game's clock with it on the head. On day 1 and day 5 such a player finds more than one piece; 13 and 46 were what it saw.
 - The building it saw little of is what holds it back: the days end with openings left, not with nothing to carry.
-- Practice before it, each season from a new save: 6 of 11 met the first quota, none the second.
+- Practice before it, each season from a new save: 6 of 11 met the first quota (one of them with a hand at the counter), none the second.
 
 ## Notes & screenshots
