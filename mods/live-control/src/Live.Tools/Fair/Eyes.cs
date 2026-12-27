@@ -52,6 +52,7 @@ namespace Live.Tools.Fair
 
         private static Known? _inside;
         private static Known? _outside;
+        private static readonly Dictionary<Crossing, bool> _risky = new Dictionary<Crossing, bool>();
         private static List<Numbers> _edges = new List<Numbers>();
         private static float _edged;
         private static float _looked;
@@ -86,6 +87,7 @@ namespace Live.Tools.Fair
             _read = 0;
             _edged = 0;
             _edges.Clear();
+            _risky.Clear();
             _turrets.Clear();
             Riding = false;
         }
@@ -109,8 +111,17 @@ namespace Live.Tools.Fair
         public static Vector3[]? Way(Vector3 from, Vector3 to)
         {
             var known = Known;
-            known.Ground.Cross(WalkableMap.All().Select(c => c.crossing));
+            known.Ground.Cross(WalkableMap.All().Select(c => c.crossing).Where(c => c.Ladder || !Risky(c)));
             return known.Ground.Way(Of(from), Of(to), Here.Me.twoHanded, Dangers())?.Select(Of).ToArray();
+        }
+
+        private static bool Risky(Crossing crossing)
+        {
+            if (!_risky.TryGetValue(crossing, out var risky))
+            {
+                _risky[crossing] = risky = Moves.OverAPit(Of(crossing.From), Of(crossing.To));
+            }
+            return risky;
         }
 
         /// <summary>Walked against something that no look had shown: that way is closed from now on.</summary>

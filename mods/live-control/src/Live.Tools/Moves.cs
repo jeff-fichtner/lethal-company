@@ -207,7 +207,7 @@ namespace Live.Tools
                 {
                     yield return Jump();
                 }
-                else if (Time.time > leapt + 3 && WalkableMap.All().Any(c => c.crossing.Barrier > 0.5f && !c.crossing.Ladder && c.crossing.Joins(Threats.Numbers(me), Threats.Numbers(next))))
+                else if (Time.time > leapt + 3 && !(Fair.Eyes.Leads && PitAround(me)) && WalkableMap.All().Any(c => c.crossing.Barrier > 0.5f && !c.crossing.Ladder && c.crossing.Joins(Threats.Numbers(me), Threats.Numbers(next))))
                 {
                     // Over a rail or onto a ledge, with the run up to it: close to the wall the jump falls short.
                     leapt = Time.time;
@@ -572,6 +572,15 @@ namespace Live.Tools
         private static bool Pit(Vector3 at)
         {
             return !Physics.Raycast(at + (Vector3.up * 0.5f), Vector3.down, DeepFall + 0.5f, WalkableMap.Solid, QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>Whether a jump that goes a little wrong ends in a deep pit.</summary>
+        public static bool OverAPit(Vector3 from, Vector3 to)
+        {
+            var side = Vector3.Cross(Vector3.up, to - from).normalized * 0.7f;
+            return Enumerable.Range(0, 5)
+                .Select(i => Vector3.Lerp(from, to, i / 4f) + (Vector3.up * 0.2f))
+                .Any(p => Pit(p) || Pit(p + side) || Pit(p - side));
         }
 
         private static bool PitAround(Vector3 feet)
