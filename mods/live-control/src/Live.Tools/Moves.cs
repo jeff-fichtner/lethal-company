@@ -106,6 +106,8 @@ namespace Live.Tools
                             end.Failed("no way there");
                             yield break;
                         }
+                        // A door may have been unlocked just now.
+                        WalkableMap.Forget();
                         yield return new WaitForSeconds(0.5f);
                         continue;
                     }
@@ -506,7 +508,7 @@ namespace Live.Tools
             {
                 return false;
             }
-            return !Physics.Raycast(me + (ahead.normalized * 0.6f) + (Vector3.up * 0.5f), Vector3.down, 2.5f, Here.Round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            return !Physics.Raycast(me + (ahead.normalized * 0.6f) + (Vector3.up * 0.5f), Vector3.down, 2.5f, WalkableMap.Solid, QueryTriggerInteraction.Ignore);
         }
 
         /// <summary>Whether one gets on only ducked: something hangs at the height of the head here or a step ahead.</summary>

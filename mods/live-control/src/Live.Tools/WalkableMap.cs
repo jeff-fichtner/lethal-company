@@ -24,6 +24,9 @@ namespace Live.Tools
 
         private const float Nearby = 5f;
 
+        // A layer that stops the body, but nobody stands on a rail across a pit.
+        private const string Rail = "Railing";
+
         // What lies between two crossings seldom changes. Each stretch is looked at again at a time of its own.
         private const float Remembered = 10f;
 
@@ -51,14 +54,15 @@ namespace Live.Tools
         public static IReadOnlyList<Vector3>? Way(Vector3 start, Vector3 end, bool bothHands)
         {
             var all = All();
-            var corners = Calculate(start, end, NavMesh.AllAreas & ~Kind(SmallSpace));
-            if (corners == null && !_unlinked.Any(c => c.Passable(bothHands) && Mathf.Abs(c.From.Y - start.y) < OneSide))
+            var ground = NavMesh.AllAreas & ~Kind(SmallSpace);
+            var corners = Calculate(start, end, ground);
+            if (corners == null && !OverLadders())
             {
                 return null;
             }
             var barred = all.Where(c => !c.crossing.Passable(bothHands)).ToList();
             var most = float.PositiveInfinity;
-            if (corners != null && Barred(corners, NavMesh.AllAreas) == null)
+            if (corners != null && Barred(corners, ground) == null)
             {
                 most = Thinking.Way.Length(corners);
                 if (!_unlinked.Any(c => c.Passable(bothHands) && Numbers.Distance(Of(start), c.From) + Numbers.Distance(c.From, c.To) + Numbers.Distance(c.To, Of(end)) < most))
@@ -71,9 +75,9 @@ namespace Live.Tools
             var open = all.Where(c => c.crossing.Passable(bothHands) && (kinds & (1 << c.kind)) == 0 && Mathf.Abs(c.crossing.From.Y - start.y) < OneSide).Select(c => c.crossing).ToList();
             IReadOnlyList<Numbers>? found = null;
             var goal = (Of(end), bothHands);
-            if (Lately.TryGetValue(goal, out var lately) && Numbers.Distance(lately.from, Of(start)) < Nearby)
+            if (Lately.TryGetValue(goal, out var lately) && Numbers.Distance(lately.from, Of(start)) < Nearby && lately.metres + (2 * Nearby) < most)
             {
-                var about = Mathf.Min(most, lately.metres + (2 * Nearby));
+                var about = lately.metres + (2 * Nearby);
                 found = Crossings.Shortest(Of(start), Of(end), open, Walk, about);
                 if (found != null && Thinking.Way.Length(found) > about)
                 {
@@ -97,6 +101,13 @@ namespace Live.Tools
             }
             Lately[goal] = (Of(start), Thinking.Way.Length(found));
             return found.Select(Of).ToArray();
+
+            // Where the map has no way at all, one has to start at a ladder it leaves out and end at one.
+            bool OverLadders()
+            {
+                var near = _unlinked.Where(c => c.Passable(bothHands) && Mathf.Abs(c.From.Y - start.y) < OneSide).ToList();
+                return near.Any(c => Calculate(start, Of(c.From), ground) != null) && near.Any(c => Calculate(Of(c.To), end, ground) != null);
+            }
 
             IReadOnlyList<Numbers>? Walk(Numbers from, Numbers to)
             {
@@ -264,7 +275,7 @@ namespace Live.Tools
         }
 
         /// <summary>What stops a player's body. The game's own mask lacks the rails and some of the platforms.</summary>
-        private static int Solid => StartOfRound.Instance.collidersAndRoomMaskAndDefault | LayerMask.GetMask("Railing", "DecalStickableSurface", "MiscLevelGeometry");
+        public static int Solid => StartOfRound.Instance.collidersAndRoomMaskAndDefault | LayerMask.GetMask(Rail, "DecalStickableSurface", "MiscLevelGeometry");
 
         /// <summary>How high above the ground at <paramref name="from"/> the feet have to get to pass, or infinity where nobody does.</summary>
         private static float Barrier(Vector3 from, Vector3 to)
@@ -305,7 +316,7 @@ namespace Live.Tools
             for (var i = 1; i < steps; i++)
             {
                 var above = new Vector3(from.x, high, from.z) + (ahead * i / steps);
-                var ground = Physics.Raycast(above, Vector3.down, deep, Solid, QueryTriggerInteraction.Ignore);
+                var ground = Physics.Raycast(above, Vector3.down, deep, Solid & ~LayerMask.GetMask(Rail), QueryTriggerInteraction.Ignore);
                 run = ground ? 0 : run + 1;
                 widest = Mathf.Max(widest, run);
             }

@@ -51,7 +51,7 @@ namespace Live.Tools.Thinking
         /// <summary>The widest stretch between the ends with no ground under it, as over a pit.</summary>
         public float Gap { get; }
 
-        /// <summary>The top of what stands between the ends, a wall or a rail, above the ground one comes from.</summary>
+        /// <summary>The top of what stands between the ends, a wall, a rail or the ledge itself, above the ground one comes from.</summary>
         public float Barrier { get; }
 
         public bool Passable(bool bothHands)
