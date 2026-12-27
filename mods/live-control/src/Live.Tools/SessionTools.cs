@@ -73,7 +73,8 @@ namespace Live.Tools
             // game would wait for it at every frame.
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60;
-            yield return new Answer(StateTools.Now());
+            // The whole state holds the seed, which no player sees; a counted game tells how it stands with fair_run.
+            yield return new Answer(CountedGame.Now.Locked ? new { hosted = file } : StateTools.Now());
         }
 
         [LiveTool("save_game", "Saves the run now, as the game itself does it, into the file it was started from. In orbit only, as the game saves nowhere else.", Fair = true)]
