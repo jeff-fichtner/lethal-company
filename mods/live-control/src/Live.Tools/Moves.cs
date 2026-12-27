@@ -45,6 +45,9 @@ namespace Live.Tools
         private static readonly FieldInfo DoorIsOpen = typeof(DoorLock).GetField("isDoorOpened", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new ToolException("The game has no isDoorOpened any more");
 
+        /// <summary>Walks ducked, which makes no sound.</summary>
+        public static bool Quiet { get; set; }
+
         private static DoorLock[] _doors = new DoorLock[0];
         private static float _doorsRead = -100;
 
@@ -188,7 +191,7 @@ namespace Live.Tools
                 Controls.LookAhead();
                 Controls.WalkTowards(next);
                 Pace(Vector3.Distance(me, goal));
-                var low = Time.time < duckUntil || LowAhead(me, next);
+                var low = Quiet || Time.time < duckUntil || LowAhead(me, next);
                 if (low)
                 {
                     // The game lets nobody duck who sprints.
@@ -635,14 +638,14 @@ namespace Live.Tools
             return null;
         }
 
-        private static Vector3 Middle(DoorLock door)
+        public static Vector3 Middle(DoorLock door)
         {
             var collider = door.doorTrigger.GetComponent<Collider>();
             return collider != null ? collider.bounds.center : door.transform.position;
         }
 
         /// <summary>Opens a door, or closes an open one.</summary>
-        private static IEnumerator Work(DoorLock door)
+        public static IEnumerator Work(DoorLock door)
         {
             Controls.Stand();
             var before = (bool)DoorIsOpen.GetValue(door);

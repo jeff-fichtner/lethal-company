@@ -6,7 +6,7 @@ namespace Live.Tools
 {
     public static class ViewTools
     {
-        [LiveTool("screenshot", "A picture of the game's window as it is now.")]
+        [LiveTool("screenshot", "A picture of the game's window as it is now.", Fair = true)]
         public static IEnumerator Screenshot([Arg("Its width in pixels")] int width = 1280)
         {
             yield return new WaitForEndOfFrame();

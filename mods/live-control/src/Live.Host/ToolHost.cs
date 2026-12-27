@@ -63,6 +63,10 @@ namespace Live.Host
 
         public object? Call(string name, JObject arguments)
         {
+            if (name == "reload_tools" && CountedGame.Locked)
+            {
+                throw new ToolException("This is a counted game: its code stays as it is");
+            }
             return name == "reload_tools" ? new Answer(Reload()) : Current().Call(name, arguments);
         }
 

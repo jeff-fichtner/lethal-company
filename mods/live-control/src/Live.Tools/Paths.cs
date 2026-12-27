@@ -59,6 +59,11 @@ namespace Live.Tools
         /// <summary>The way with the least walking and danger together: the direct one, or one through a place that leads around.</summary>
         public static Route? Best(Vector3 from, Vector3 to)
         {
+            if (Fair.Eyes.Leads)
+            {
+                var seen = Fair.Eyes.Way(from, to);
+                return seen == null ? null : Measure(seen, null);
+            }
             var dangers = Threats.Around();
             var direct = Direct(from, to, dangers);
             if (direct == null || direct.Exposure <= 0)

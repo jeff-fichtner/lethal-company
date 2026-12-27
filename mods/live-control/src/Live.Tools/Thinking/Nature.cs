@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Live.Tools.Thinking
 {
     /// <summary>What to do about a monster in sight or hearing.</summary>
-    public enum Answer
+    public enum Response
     {
         /// <summary>Go on, on a way that keeps clear of it.</summary>
         Avoid,
@@ -29,38 +29,38 @@ namespace Live.Tools.Thinking
     {
         /// <param name="doing">The behaviour one sees or hears; 0 is at rest.</param>
         /// <returns>What to do, within which distance, and how far ways keep from it.</returns>
-        public static (Answer answer, float within, float berth) Of(string name, int doing)
+        public static (Response answer, float within, float berth) Of(string name, int doing)
         {
             switch (name)
             {
-                case "Spring": return (Answer.Stare, 18, 6);
-                case "Flowerman": return (Answer.Glance, 14, 7);
-                case "Crawler": return (Answer.Leave, 22, 12);
-                case "Bunker Spider": return (Answer.Leave, doing == 2 ? 16 : 6, 8);
-                case "Centipede": return (Answer.Leave, doing > 1 ? 10 : 0, 4);
-                case "Hoarding bug": return (Answer.Leave, doing == 2 ? 14 : 0, 3);
-                case "Puffer": return (Answer.Avoid, 0, 5);
-                case "Blob": return (Answer.Avoid, 0, 5);
-                case "Jester": return (Answer.Leave, doing > 0 ? 200 : 0, 8);
-                case "Girl": return (Answer.Leave, 60, 0);
-                case "Nutcracker": return doing == 1 ? (Answer.Freeze, 20, 12) : (Answer.Leave, doing == 2 ? 30 : 12, 12);
-                case "Butler": return (Answer.Leave, doing == 2 ? 25 : 0, 8);
-                case "Butler Bees": return (Answer.Leave, 15, 10);
-                case "Masked": return (Answer.Leave, 25, 12);
-                case "Clay Surgeon": return (Answer.Leave, 14, 8);
-                case "Maneater": return (Answer.Leave, doing > 0 ? 40 : 0, 8);
-                case "MouthDog": return (Answer.Hush, 28, 14);
-                case "ForestGiant": return (Answer.Leave, 45, 40);
-                case "Baboon hawk": return (Answer.Avoid, 0, 14);
-                case "Earth Leviathan": return (Answer.Avoid, 0, 18);
-                case "RadMech": return (Answer.Leave, 45, 40);
-                case "Red Locust Bees": return (Answer.Avoid, 0, 14);
-                case "Bush Wolf": return (Answer.Leave, 15, 15);
-                case "GiantKiwi": return (Answer.Leave, doing > 0 ? 30 : 0, 15);
+                case "Spring": return (Response.Stare, 18, 6);
+                case "Flowerman": return (Response.Glance, 14, 7);
+                case "Crawler": return (Response.Leave, 22, 12);
+                case "Bunker Spider": return (Response.Leave, doing == 2 ? 16 : 6, 8);
+                case "Centipede": return (Response.Leave, doing > 1 ? 10 : 0, 4);
+                case "Hoarding bug": return (Response.Leave, doing == 2 ? 14 : 0, 3);
+                case "Puffer": return (Response.Avoid, 0, 5);
+                case "Blob": return (Response.Avoid, 0, 5);
+                case "Jester": return (Response.Leave, doing > 0 ? 200 : 0, 8);
+                case "Girl": return (Response.Leave, 60, 0);
+                case "Nutcracker": return doing == 1 ? (Response.Freeze, 20, 12) : (Response.Leave, doing == 2 ? 30 : 12, 12);
+                case "Butler": return (Response.Leave, doing == 2 ? 25 : 0, 8);
+                case "Butler Bees": return (Response.Leave, 15, 10);
+                case "Masked": return (Response.Leave, 25, 12);
+                case "Clay Surgeon": return (Response.Leave, 14, 8);
+                case "Maneater": return (Response.Leave, doing > 0 ? 40 : 0, 8);
+                case "MouthDog": return (Response.Hush, 28, 14);
+                case "ForestGiant": return (Response.Leave, 45, 40);
+                case "Baboon hawk": return (Response.Avoid, 0, 14);
+                case "Earth Leviathan": return (Response.Avoid, 0, 18);
+                case "RadMech": return (Response.Leave, 45, 40);
+                case "Red Locust Bees": return (Response.Avoid, 0, 14);
+                case "Bush Wolf": return (Response.Leave, 15, 15);
+                case "GiantKiwi": return (Response.Leave, doing > 0 ? 30 : 0, 15);
                 case "Docile Locust Bees":
                 case "Manticoil":
-                    return (Answer.Avoid, 0, 0);
-                default: return (Answer.Avoid, 0, 6);
+                    return (Response.Avoid, 0, 0);
+                default: return (Response.Avoid, 0, 6);
             }
         }
 

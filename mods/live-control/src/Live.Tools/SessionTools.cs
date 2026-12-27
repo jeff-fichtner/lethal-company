@@ -11,7 +11,7 @@ namespace Live.Tools
 {
     public static class SessionTools
     {
-        [LiveTool("start_session", "From the launch screen or the main menu: hosts a game on this machine only, without Steam, on one of the bot's own three save files.")]
+        [LiveTool("start_session", "From the launch screen or the main menu: hosts a game on this machine only, without Steam, on one of the bot's own three save files.", Fair = true)]
         public static IEnumerator StartSession([Arg("Save file 1, 2 or 3")] int file = 1)
         {
             if (file < 1 || file > 3)
@@ -74,7 +74,7 @@ namespace Live.Tools
             yield return new Answer(StateTools.Now());
         }
 
-        [LiveTool("save_game", "Saves the run now, as the game itself does it, into the file it was started from. In orbit only, as the game saves nowhere else.")]
+        [LiveTool("save_game", "Saves the run now, as the game itself does it, into the file it was started from. In orbit only, as the game saves nowhere else.", Fair = true)]
         public static object SaveGame()
         {
             var round = Here.Round;

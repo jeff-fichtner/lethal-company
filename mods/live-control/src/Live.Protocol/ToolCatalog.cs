@@ -58,6 +58,10 @@ namespace Live.Protocol
             {
                 throw new ToolException($"There is no tool named {name}. The tools are: {string.Join(", ", _tools.Keys)}");
             }
+            if (CountedGame.Locked && !tool.Fair)
+            {
+                throw new ToolException($"This is a counted game: {name} stays shut until the game is closed");
+            }
             return tool.Call(arguments);
         }
 
@@ -111,6 +115,8 @@ namespace Live.Protocol
                     },
                 };
             }
+
+            public bool Fair => _about.Fair;
 
             public object? Call(JObject arguments)
             {

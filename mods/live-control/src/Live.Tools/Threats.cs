@@ -84,6 +84,10 @@ namespace Live.Tools
         /// <summary>What ways should go around, on the bot's side of the door.</summary>
         public static List<Danger> Around()
         {
+            if (Fair.Eyes.Open)
+            {
+                return Fair.Eyes.Dangers();
+            }
             var inside = Here.Me.isInsideFactory;
             var dangers = new List<Danger>();
             foreach (var enemy in Here.Enemies)

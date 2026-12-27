@@ -20,6 +20,20 @@ namespace Live.Protocol
         public string Name { get; }
 
         public string Description { get; }
+
+        /// <summary>Gives nothing a player couldn't do or know, so it stays open in a counted game.</summary>
+        public bool Fair { get; set; }
+    }
+
+    /// <summary>A counted game: once it is locked, only fair tools answer until the game is closed.</summary>
+    public static class CountedGame
+    {
+        public static bool Locked { get; private set; }
+
+        public static void Lock()
+        {
+            Locked = true;
+        }
     }
 
     /// <summary>Describes one argument of a tool.</summary>

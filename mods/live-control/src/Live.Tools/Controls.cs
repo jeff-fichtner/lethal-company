@@ -29,6 +29,7 @@ namespace Live.Tools
         private static int _scroll;
         private static int _click;
         private static bool _button;
+        private static int _scan;
         private static bool _sent;
 
         public static bool Sprint { get; set; }
@@ -104,6 +105,12 @@ namespace Live.Tools
             }
         }
 
+        /// <summary>Presses the right mouse button: the game's own scan.</summary>
+        public static void Scan()
+        {
+            _scan = PressFrames;
+        }
+
         /// <summary>Turns the mouse wheel one step, to the next item slot.</summary>
         public static void Scroll()
         {
@@ -126,6 +133,7 @@ namespace Live.Tools
             Held.Clear();
             _scroll = 0;
             _click = 0;
+            _scan = 0;
             _button = false;
             _look = null;
             Stand();
@@ -148,7 +156,7 @@ namespace Live.Tools
                 return;
             }
             // Only while the bot has something to do: otherwise the keyboard and mouse are the person's.
-            var busy = _walk != null || _look != null || Held.Count > 0 || Pressed.Count > 0 || _scroll > 0 || _click > 0 || _button;
+            var busy = _walk != null || _look != null || Held.Count > 0 || Pressed.Count > 0 || _scroll > 0 || _click > 0 || _scan > 0 || _button;
             if (busy || _sent)
             {
                 InputSystem.settings.backgroundBehavior = busy
@@ -252,6 +260,11 @@ namespace Live.Tools
                 _click = Mathf.Max(0, _click - 1);
                 state = state.WithButton(MouseButton.Left);
             }
+            if (_scan > 0)
+            {
+                _scan--;
+                state = state.WithButton(MouseButton.Right);
+            }
             InputSystem.QueueStateEvent(mouse, state);
         }
 
@@ -272,6 +285,7 @@ namespace Live.Tools
             Controls.Tick();
             RecordTools.Tick();
             EventTools.Tick();
+            Fair.Eyes.Tick();
         }
     }
 }

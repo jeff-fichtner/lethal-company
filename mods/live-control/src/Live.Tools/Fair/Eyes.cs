@@ -1,0 +1,322 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Live.Protocol;
+using Live.Tools.Thinking;
+using UnityEngine;
+using UnityEngine.AI;
+using Numbers = System.Numerics.Vector3;
+using Object = UnityEngine.Object;
+
+namespace Live.Tools.Fair
+{
+    /// <summary>
+    /// The player's eyes and ears: the only place where a fair player meets the whole game. What it reads goes through
+    /// <see cref="Known"/>, which keeps what is in view, on the scan or within hearing, and everything else asks that.
+    /// </summary>
+    internal static class Eyes
+    {
+        private const float LooksEvery = 0.12f;
+        private const float ReadsEvery = 1f;
+        private const float ScansEvery = 2.2f;
+        private const int Rays = 180;
+        private const float Farthest = 45f;
+        private const float Torch = 22f;
+        private const float Across = 85f;
+
+        // The part of a sound's own reach within which a person tells what it is.
+        private const float Clearly = 0.5f;
+
+        private static readonly FieldInfo Screen = typeof(HUDManager).GetField("scanNodes", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new ToolException("The game has no scanNodes any more");
+
+        private static readonly FieldInfo DoorIsOpen = typeof(DoorLock).GetField("isDoorOpened", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new ToolException("The game has no isDoorOpened any more");
+
+        // Not Unity's, which the game draws from.
+        private static readonly System.Random Dice = new System.Random();
+
+        private static Known? _inside;
+        private static Known? _outside;
+        private static float _looked;
+        private static float _read;
+        private static float _scanned;
+        private static GrabbableObject[] _items = new GrabbableObject[0];
+        private static DoorLock[] _doors = new DoorLock[0];
+        private static EntranceTeleport[] _exits = new EntranceTeleport[0];
+        private static MineshaftElevatorController? _lift;
+        private static Light[] _lights = new Light[0];
+        private static List<(string kind, Vector3 at, int id)> _traps = new List<(string, Vector3, int)>();
+
+        /// <summary>A fair day is on: ways and dangers come from what is known.</summary>
+        public static bool Open => _inside != null;
+
+        /// <summary>In the building every way leads over seen ground. Outside, the moon's ground is the same every day.</summary>
+        public static bool Leads => Open && Here.Me.isInsideFactory;
+
+        public static Known Known => (Here.Me.isInsideFactory ? _inside : _outside) ?? throw new ToolException("No fair day is on");
+
+        public static Known Inside => _inside ?? throw new ToolException("No fair day is on");
+
+        /// <summary>Another day: nothing is known of its building.</summary>
+        public static void Begin()
+        {
+            _inside = new Known(Steps);
+            _outside = new Known(Steps);
+            _read = 0;
+        }
+
+        public static void End()
+        {
+            _inside = null;
+            _outside = null;
+        }
+
+        public static Vector3[]? Way(Vector3 from, Vector3 to)
+        {
+            var known = Known;
+            known.Ground.Cross(WalkableMap.All().Select(c => c.crossing));
+            return known.Ground.Way(Of(from), Of(to), Here.Me.twoHanded, Dangers())?.Select(Of).ToArray();
+        }
+
+        public static List<Danger> Dangers()
+        {
+            return Explorer.Dangers(Known, Time.time);
+        }
+
+        /// <summary>The piece in the game behind a known one; null once it is gone.</summary>
+        public static GrabbableObject? Piece(int id)
+        {
+            return Known.Find(id) == null ? null : _items.FirstOrDefault(i => i != null && i.GetInstanceID() == id);
+        }
+
+        public static DoorLock? Door(int id)
+        {
+            return Known.Find(id) == null ? null : _doors.FirstOrDefault(d => d != null && d.GetInstanceID() == id);
+        }
+
+        /// <summary>Once a frame.</summary>
+        public static void Tick()
+        {
+            if (!Open || Time.time < _looked + LooksEvery || StartOfRound.Instance == null || !Here.Alive)
+            {
+                return;
+            }
+            _looked = Time.time;
+            if (Time.time > _read + ReadsEvery)
+            {
+                _read = Time.time;
+                Read();
+            }
+            var me = Here.Me;
+            var known = Known;
+            var camera = me.gameplayCamera.transform;
+            var sight = new Sight(Of(camera.position), Of(camera.forward), Across);
+            if (me.isInsideFactory)
+            {
+                LookAtTheGround(known, camera);
+            }
+            known.Look(sight, Shown(me.isInsideFactory), Time.time, Lit, Clear);
+            Listen(known, me.isInsideFactory);
+            Scan(known);
+        }
+
+        private static void Read()
+        {
+            _items = Object.FindObjectsByType<GrabbableObject>(FindObjectsSortMode.None);
+            _doors = Object.FindObjectsByType<DoorLock>(FindObjectsSortMode.None);
+            _exits = Object.FindObjectsByType<EntranceTeleport>(FindObjectsSortMode.None);
+            _lift = Object.FindObjectOfType<MineshaftElevatorController>();
+            _lights = Object.FindObjectsByType<Light>(FindObjectsSortMode.None).Where(l => l.enabled && l.intensity > 0.1f && l.type != LightType.Directional).ToArray();
+            _traps = StateTools.Hazards().Select(h => (h.kind, h.at, h.at.GetHashCode())).ToList();
+        }
+
+        private static void LookAtTheGround(Known known, Transform camera)
+        {
+            known.Ground.Add(Of(Here.Feet));
+            var view = Here.Me.gameplayCamera;
+            for (var i = 0; i < Rays; i++)
+            {
+                // More of them downwards, where the ground is.
+                var across = (float)Dice.NextDouble();
+                var up = Mathf.Pow((float)Dice.NextDouble(), 1.4f);
+                var ray = view.ViewportPointToRay(new Vector3(across, up, 0));
+                if (!Physics.Raycast(ray, out var hit, Farthest, Blocks, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.6f)
+                {
+                    continue;
+                }
+                if (hit.distance > Sight.InTheDark && !Lit(Of(hit.point)))
+                {
+                    continue;
+                }
+                if (NavMesh.SamplePosition(hit.point, out var floor, 0.5f, Ground))
+                {
+                    known.Ground.Add(Of(floor.position));
+                }
+            }
+        }
+
+        private static IEnumerable<Thing> Shown(bool inside)
+        {
+            foreach (var item in _items)
+            {
+                if (item != null && item.itemProperties.isScrap && !item.isHeld && !item.deactivated && !item.isInShipRoom && item.isInFactory == inside)
+                {
+                    yield return new Thing(item.GetInstanceID(), Sort.Scrap, item.itemProperties.itemName, Of(item.transform.position + (Vector3.up * 0.1f)), 16) { TwoHanded = item.itemProperties.twoHanded };
+                }
+            }
+            foreach (var enemy in Here.Enemies)
+            {
+                if (enemy.isOutside != inside)
+                {
+                    yield return Monster(enemy);
+                }
+            }
+            if (!inside)
+            {
+                yield break;
+            }
+            foreach (var (kind, at, id) in _traps)
+            {
+                yield return new Thing(id, Sort.Trap, kind, Of(at + (Vector3.up * 0.15f)), kind == "mine" ? 10 : 20);
+            }
+            foreach (var door in _doors)
+            {
+                if (door != null)
+                {
+                    yield return new Thing(door.GetInstanceID(), Sort.Door, "door", Of(Moves.Middle(door)), 25) { Doing = (bool)DoorIsOpen.GetValue(door) ? 1 : 0 };
+                }
+            }
+            foreach (var exit in _exits)
+            {
+                if (exit != null && !exit.isEntranceToBuilding)
+                {
+                    yield return Exit(exit);
+                }
+            }
+            if (_lift != null)
+            {
+                yield return new Thing(_lift.GetInstanceID(), Sort.Lift, "elevator", Of(_lift.elevatorInsidePoint.position + Vector3.up), 25);
+            }
+        }
+
+        /// <summary>The door one has just come through, behind one's back.</summary>
+        public static void CameThrough(int entrance)
+        {
+            Read();
+            var exit = _exits.FirstOrDefault(e => !e.isEntranceToBuilding && e.entranceId == entrance);
+            if (exit != null)
+            {
+                var place = Exit(exit);
+                Inside.Look(new Sight(place.Place, Numbers.UnitX, 360), new[] { place }, Time.time, _ => true, (_, __) => true);
+            }
+        }
+
+        private static Thing Exit(EntranceTeleport exit)
+        {
+            return new Thing(exit.entranceId + 1, Sort.Exit, $"exit {exit.entranceId}", Of(exit.entrancePoint.position + (Vector3.up * 0.5f)), 25);
+        }
+
+        private static Thing Monster(EnemyAI enemy)
+        {
+            return new Thing(enemy.GetInstanceID(), Sort.Monster, enemy.enemyType.enemyName, Of(enemy.transform.position + (Vector3.up * 0.8f)), enemy.isOutside ? 70 : 30) { Doing = enemy.currentBehaviourStateIndex };
+        }
+
+        private static void Listen(Known known, bool inside)
+        {
+            var ear = Of(Here.Me.gameplayCamera.transform.position);
+            foreach (var enemy in Here.Enemies.Where(e => e.isOutside != inside))
+            {
+                var loud = new[] { enemy.creatureVoice, enemy.creatureSFX }
+                    .Where(s => s != null && s.isPlaying && s.volume > 0.2f)
+                    .Select(s => s.maxDistance * Clearly)
+                    .DefaultIfEmpty(0)
+                    .Max();
+                known.Hear(Monster(enemy), Mathf.Min(loud, 30), ear, Time.time);
+            }
+        }
+
+        private static void Scan(Known known)
+        {
+            if (!Here.Me.inTerminalMenu && !Here.Me.inSpecialInteractAnimation && Here.Landed && Time.time > _scanned + ScansEvery)
+            {
+                _scanned = Time.time;
+                Controls.Scan();
+            }
+            foreach (var node in ((Dictionary<RectTransform, ScanNodeProperties>)Screen.GetValue(HUDManager.Instance)).Values)
+            {
+                var item = node == null || node.nodeType != 2 ? null : node.GetComponentInParent<GrabbableObject>();
+                if (item != null)
+                {
+                    known.Scanned(item.GetInstanceID(), node!.scrapValue);
+                }
+            }
+        }
+
+        private static int Ground => NavMesh.AllAreas & ~(Area("Jump") | Area("Climb") | Area("SmallSpace"));
+
+        private static int Blocks => WalkableMap.Solid | LayerMask.GetMask("InteractableObject");
+
+        private static int Area(string name)
+        {
+            var area = NavMesh.GetAreaFromName(name);
+            return area < 0 ? 0 : 1 << area;
+        }
+
+        private static bool Steps(Numbers from, Numbers to)
+        {
+            return NavMesh.SamplePosition(Of(from), out var a, 0.6f, Ground)
+                && NavMesh.SamplePosition(Of(to), out var b, 0.7f, Ground)
+                && Moves.Flat(b.position, Of(to)) < 0.4f
+                && !NavMesh.Raycast(a.position, b.position, out _, Ground);
+        }
+
+        private static bool Lit(Numbers place)
+        {
+            var at = Of(place);
+            var me = Here.Me;
+            var eye = me.gameplayCamera.transform;
+            var torch = me.helmetLight != null && me.helmetLight.enabled || (me.currentlyHeldObjectServer is FlashlightItem light && light.isBeingUsed);
+            if (!me.isInsideFactory || (torch && Vector3.Distance(eye.position, at) < Torch && Vector3.Angle(eye.forward, at - eye.position) < 35))
+            {
+                return true;
+            }
+            foreach (var lamp in _lights)
+            {
+                if (lamp == null || !lamp.isActiveAndEnabled)
+                {
+                    continue;
+                }
+                var from = lamp.transform.position;
+                if ((from - at).sqrMagnitude > lamp.range * lamp.range * 0.5f || (lamp.type == LightType.Spot && Vector3.Angle(lamp.transform.forward, at - from) > lamp.spotAngle / 2))
+                {
+                    continue;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Whether nothing stands in the way, the thing looked at aside.</summary>
+        private static bool Clear(Numbers from, Numbers to)
+        {
+            if (!Physics.Linecast(Of(from), Of(to), out var hit, Blocks, QueryTriggerInteraction.Ignore))
+            {
+                return true;
+            }
+            return Vector3.Distance(hit.point, Of(to)) < 1.2f
+                && (hit.collider.GetComponentInParent<DoorLock>() != null || hit.collider.GetComponentInParent<EntranceTeleport>() != null || hit.collider.GetComponentInParent<GrabbableObject>() != null || hit.collider.GetComponentInParent<EnemyAI>() != null);
+        }
+
+        public static Numbers Of(Vector3 v)
+        {
+            return Threats.Numbers(v);
+        }
+
+        public static Vector3 Of(Numbers v)
+        {
+            return new Vector3(v.X, v.Y, v.Z);
+        }
+    }
+}

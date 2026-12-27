@@ -102,17 +102,17 @@ namespace Live.Tools.Thinking
                 .Where(m => m.At > self.Now - 4)
                 .Select(m => (monster: m, nature: Nature.Of(m.Name, m.Doing), far: Vector3.Distance(m.Place, self.Place)))
                 .Where(m => m.far < m.nature.within)
-                .OrderBy(m => m.nature.answer == Answer.Stare && !m.monster.Heard ? 0 : 1)
+                .OrderBy(m => m.nature.answer == Response.Stare && !m.monster.Heard ? 0 : 1)
                 .ThenBy(m => m.far);
             foreach (var (monster, nature, far) in near)
             {
                 var why = $"{monster.Name} {(monster.Heard ? "heard" : "seen")} {far:0} m away, doing {monster.Doing}";
                 switch (nature.answer)
                 {
-                    case Answer.Stare when !monster.Heard: return new Act(Deed.Stare, why, monster);
-                    case Answer.Glance when !monster.Heard: return new Act(Deed.Glance, why, monster);
-                    case Answer.Freeze when !monster.Heard: return new Act(Deed.Freeze, why, monster);
-                    case Answer.Leave: return Out(known, self, why) ?? Hide(known, self, monster, why);
+                    case Response.Stare when !monster.Heard: return new Act(Deed.Stare, why, monster);
+                    case Response.Glance when !monster.Heard: return new Act(Deed.Glance, why, monster);
+                    case Response.Freeze when !monster.Heard: return new Act(Deed.Freeze, why, monster);
+                    case Response.Leave: return Out(known, self, why) ?? Hide(known, self, monster, why);
                 }
             }
             return null;
@@ -193,7 +193,9 @@ namespace Live.Tools.Thinking
                     .Select(l => (l.Place, metres: ground.To(l.Place), size: 1f, door: (Thing?)l)))
                 .Where(o => o.metres < most)
                 // Wide openings lead on; the nearest first keeps the way short.
-                .OrderBy(o => o.metres - (o.size * 1.5f))
+                // Another floor comes once this one is done.
+                .OrderBy(o => o.door?.Sort == Sort.Lift)
+                .ThenBy(o => o.metres - (o.size * 1.5f))
                 .ToList();
             if (openings.Count == 0)
             {
@@ -216,7 +218,12 @@ namespace Live.Tools.Thinking
                 .OrderBy(e => e.metres)
                 .Select(e => e.thing)
                 .FirstOrDefault();
-            return exit == null ? null : new Act(Deed.GoOut, why, exit);
+            if (exit != null)
+            {
+                return new Act(Deed.GoOut, why, exit);
+            }
+            var lift = known.Of(Sort.Lift).FirstOrDefault(l => ground.To(l.Place) != null);
+            return lift == null ? null : new Act(Deed.Ride, why, lift, lift.Place);
         }
 
         private static Act Hide(Known known, Self self, Thing from, string why)
