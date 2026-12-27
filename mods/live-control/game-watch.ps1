@@ -30,6 +30,22 @@ function Get-PlayersGame([string[]]$folders)
     }
 }
 
+# The window that has the keyboard, and the process it belongs to.
+function Get-Front
+{
+    if (-not ('Watch.Front' -as [type]))
+    {
+        Add-Type -Namespace Watch -Name Front -MemberDefinition @'
+        [DllImport("user32")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+'@
+    }
+    $window = [Watch.Front]::GetForegroundWindow()
+    $process = [uint32]0
+    [Watch.Front]::GetWindowThreadProcessId($window, [ref]$process) | Out-Null
+    return @{ window = $window; process = $process }
+}
+
 # Puts a game's window behind all others, without closing, hiding or activating it. Whether it has one yet.
 function Move-Behind([Diagnostics.Process]$game)
 {

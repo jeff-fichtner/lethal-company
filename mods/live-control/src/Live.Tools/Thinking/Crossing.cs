@@ -9,8 +9,8 @@ namespace Live.Tools.Thinking
     /// <summary>One direction of a jump, a drop or a ladder that joins two pieces of the walkable map. The game's monsters take them all; a person can't.</summary>
     public readonly struct Crossing
     {
-        /// <summary>How high a person gets by jumping: the game's jump of 13 m/s against its pull of 38 m/s² reaches 2.2 m.</summary>
-        public const float Leap = 2f;
+        /// <summary>How high a person gets by jumping: a jump in the game peaks 2.38 m up and lands on a deck 2.19 m up.</summary>
+        public const float Leap = 2.25f;
 
         /// <summary>How deep a person falls unhurt. The game takes health from 38 m/s on, which is a drop of 18 m.</summary>
         public const float SafeDrop = 15f;

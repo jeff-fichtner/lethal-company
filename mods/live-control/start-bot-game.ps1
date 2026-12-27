@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 . $PSScriptRoot/game-watch.ps1
 
 # Gigabytes: the most the game was seen to take, with a moon loaded and all the bot's mods, and what stays free beside it.
-$gameTakes = 2.9
+$gameTakes = 5
 $staysFree = 4
 
 $install = Get-Setting 'LC_INSTALL'
@@ -48,6 +48,8 @@ $arguments = @(
     '-logFile', "`"$(Join-Path $bot 'unity.log')`"")
 # The folder the live control writes recorded ways to.
 $env:LC_TRAILS = Join-Path $PSScriptRoot 'trails'
+# To whom the mod gives the keyboard back when the game takes it.
+$env:LC_WINDOW_IN_FRONT = $Show ? $null : (Get-Front).window
 $log = Join-Path $bot 'watch.log'
 if (Test-Path $log)
 {

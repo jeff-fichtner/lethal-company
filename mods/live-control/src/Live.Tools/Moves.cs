@@ -150,7 +150,14 @@ namespace Live.Tools
                         end.Failed($"couldn't climb the ladder at {string.Join(", ", StateTools.Round(ladder.transform.position))}");
                         yield break;
                     }
-                    yield return Climb(ladder, up: next.y > me.y);
+                    if (Here.Me.twoHanded && !WalkableMap.WithBothHandsFull(ladder))
+                    {
+                        yield return JumpUp(next);
+                    }
+                    else
+                    {
+                        yield return Climb(ladder, up: next.y > me.y);
+                    }
                     if (Mathf.Abs(Here.Feet.y - me.y) > 1f)
                     {
                         climbs = 0;
@@ -581,6 +588,23 @@ namespace Live.Tools
                 .Where(t => Mathf.Abs((up ? t.topOfLadderPosition : t.bottomOfLadderPosition).position.y - next.y) < 2.5f)
                 .OrderBy(t => Vector3.Distance(t.transform.position, me))
                 .FirstOrDefault();
+        }
+
+        /// <summary>Jumps onto a ledge, for a player whose hands are too full for its ladder.</summary>
+        private static IEnumerator JumpUp(Vector3 ledge)
+        {
+            Controls.LookAhead();
+            Controls.WalkTowards(ledge);
+            yield return new WaitForSeconds(0.1f);
+            Controls.Press(Key.Space);
+            var until = Time.time + 1.2f;
+            while (Time.time < until && Flat(Here.Feet, ledge) > 0.3f)
+            {
+                Controls.WalkTowards(ledge);
+                yield return null;
+            }
+            Controls.Stand();
+            yield return new WaitForSeconds(0.2f);
         }
 
         private static IEnumerator Climb(InteractTrigger ladder, bool up)

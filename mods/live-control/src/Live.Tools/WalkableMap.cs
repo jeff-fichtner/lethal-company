@@ -80,8 +80,8 @@ namespace Live.Tools
                 .Where(l => l.activated && l.startTransform != null && l.endTransform != null)
                 .SelectMany(l =>
                 {
-                    var from = l.startTransform.position;
-                    var to = l.endTransform.position;
+                    var from = Grounded(l.startTransform.position);
+                    var to = Grounded(l.endTransform.position);
                     var ladder = Ladder(ladders, from, to);
                     var there = Made(from, to, ladder, l.area == small);
                     var back = Made(to, from, ladder, l.area == small);
@@ -93,7 +93,19 @@ namespace Live.Tools
 
         private static Crossing Made(Vector3 from, Vector3 to, InteractTrigger? ladder, bool tight)
         {
-            return new Crossing(Of(from), Of(to), ladder != null, ladder != null && ladder.twoHandedItemAllowed, tight);
+            return new Crossing(Of(from), Of(to), ladder != null, ladder != null && WithBothHandsFull(ladder), tight);
+        }
+
+        /// <summary>Whether the game lets a player use the ladder who carries a piece that takes both hands. It asks for both of these.</summary>
+        public static bool WithBothHandsFull(InteractTrigger ladder)
+        {
+            return ladder.twoHandedItemAllowed && !ladder.specialCharacterAnimation;
+        }
+
+        /// <summary>The end of a crossing at the height of the ground there: some hang on the ladder, a metre up.</summary>
+        private static Vector3 Grounded(Vector3 end)
+        {
+            return NavMesh.SamplePosition(end, out var ground, 2f, NavMesh.AllAreas) ? new Vector3(end.x, ground.position.y, end.z) : end;
         }
 
         /// <summary>The ladder that stands at the lower end and reaches the upper one.</summary>

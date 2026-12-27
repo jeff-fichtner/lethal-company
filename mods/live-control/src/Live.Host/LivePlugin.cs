@@ -26,13 +26,14 @@ namespace Live.Host
         {
             try
             {
+                Background.Start();
                 NothingOut.Close();
                 _settings = LiveSettings.Load(Path.GetDirectoryName(Info.Location)!);
                 SavesFolder.Use(_settings.SavesFolder);
             }
             catch (Exception e)
             {
-                Logger.LogFatal($"The game is closed, as it could send something out or play on the player's saves: {e}");
+                Logger.LogFatal($"The game is closed, as it could send something out, play on the player's saves or take the keyboard: {e}");
                 System.Diagnostics.Process.GetCurrentProcess().Kill();
                 return;
             }
@@ -61,6 +62,11 @@ namespace Live.Host
             _game?.Drain();
         }
 
+        private void LateUpdate()
+        {
+            Background.Mute();
+        }
+
         private void OnDestroy()
         {
             _server?.Dispose();
@@ -81,6 +87,9 @@ namespace Live.Host
                 ["loaded"] = _tools.Loaded,
                 ["nothingOut"] = true,
                 ["refused"] = NothingOut.Refused,
+                ["background"] = Background.On,
+                ["keptBehind"] = Background.Refused,
+                ["gaveKeyboardBack"] = Background.GaveBack,
             }.ToString(Newtonsoft.Json.Formatting.None);
         }
     }

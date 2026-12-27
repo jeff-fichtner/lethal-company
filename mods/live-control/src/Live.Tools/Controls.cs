@@ -138,6 +138,8 @@ namespace Live.Tools
             return Vector3.Angle(camera.forward, place - camera.position);
         }
 
+        private static readonly bool InBackground = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("LC_WINDOW_IN_FRONT"));
+
         /// <summary>Once a frame: turns, then sends the keys.</summary>
         internal static void Tick()
         {
@@ -156,7 +158,8 @@ namespace Live.Tools
                 Send();
             }
             _sent = busy;
-            AudioListener.volume = Application.isFocused ? IngamePlayerSettings.Instance.settings.masterVolume : 0f;
+            // The host keeps a game in the background silent.
+            AudioListener.volume = Application.isFocused && !InBackground ? IngamePlayerSettings.Instance.settings.masterVolume : 0f;
         }
 
         private static void Turn()

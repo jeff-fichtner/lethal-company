@@ -12,6 +12,7 @@ public class CrossingTests
 
     [Theory]
     [InlineData(1.3f, false, false, true)]
+    [InlineData(2.2f, true, true, true)]
     [InlineData(3f, false, false, false)]
     [InlineData(-8.5f, false, true, true)]
     [InlineData(-17f, false, false, false)]
@@ -23,7 +24,7 @@ public class CrossingTests
     }
 
     [Fact]
-    public void TheShipsLadders_TakeAPlayerWithBothHandsFull()
+    public void ALadderThatTakesFullHands_IsOpenToThem()
     {
         Assert.True(new Crossing(Below, new Vector3(0, 4, 0), ladder: true, ladderWithFullHands: true).Passable(bothHands: true));
     }
