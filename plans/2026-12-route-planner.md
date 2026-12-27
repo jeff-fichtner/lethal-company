@@ -35,7 +35,7 @@ order, and when to head back.
 4. **Tuning:** replay the same maze from its seed, change the planner, and compare the haul with
    Lethal Bots' own choice, which is the nearest scrap it can see. Then the same on other seeds.
    First comparison done 2026-12-16, below.
-5. **Route for Jeff (built 2026-12-25, not yet tried in the game):** the planner's route drawn on the floor to
+5. **Route for Jeff (built 2026-12-25, followed for whole days in the bot's game 2026-12-26):** the planner's route drawn on the floor to
    follow, with a panel that says what to do next. How it works: [route-planner](../mods/route-planner/README.md).
 
 ## Inputs → Outputs

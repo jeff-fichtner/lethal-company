@@ -62,6 +62,7 @@ namespace Live.Tools
             var nearestAt = Time.time;
             var ducked = -100f;
             var duckUntil = -100f;
+            var leapt = -100f;
             while (true)
             {
                 if (!Here.Alive)
@@ -170,6 +171,16 @@ namespace Live.Tools
                 if (GapAhead(me, next))
                 {
                     yield return Jump();
+                }
+                else if (Time.time > leapt + 3 && WalkableMap.All().Any(c => c.crossing.Barrier > 0.5f && !c.crossing.Ladder && c.crossing.Joins(Threats.Numbers(me), Threats.Numbers(next))))
+                {
+                    // Over a rail or onto a ledge, with the run up to it: close to the wall the jump falls short.
+                    leapt = Time.time;
+                    yield return JumpUp(next);
+                    checkedAt = Time.time;
+                    checkedPlace = Here.Feet;
+                    planned = -100;
+                    continue;
                 }
                 Controls.LookAhead();
                 Controls.WalkTowards(next);

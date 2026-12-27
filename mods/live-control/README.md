@@ -30,10 +30,17 @@ activity.
 - The start refuses when a library is found anyway, when a file of the game isn't the one that was read
   (`read-game.txt`), when a mod names a way to the web and that very file hasn't been read, or when live control isn't
   the present build. `pwsh start-bot-game.ps1 -Check` looks at all this and starts nothing.
-- The start also refuses while the player has a game open: any program with a window that runs from a Steam folder.
-- `watch-bot-game.ps1` runs beside the game. It closes the game when the player starts one, on any connection beyond this machine, when less than
-  3 GB of memory is free, and when it can't look; the game also ends when the watch does. It looks every few seconds, so
-  it is the second line: what keeps the game in is the copy and the mod. It writes to `watch.log` in the bot's folder.
+- `watch-bot-game.ps1` runs beside the game. It closes the game on any connection beyond this machine and when it can't
+  look; the game also ends when the watch does. It looks every few seconds, so it is the second line: what keeps the
+  game in is the copy and the mod. It writes to `watch.log` in the bot's folder.
+
+## Beside a person at the same machine
+- The window stays below all others and never takes the keyboard: the mod turns down every try of the game to come to
+  the front, and the game is silent. With `start-bot-game.ps1 -Show` a person plays it, and none of this holds.
+- The player's own games go first. The start refuses, and the watch closes the bot's game, while one is open: any program
+  with a window that runs from a Steam folder, or that hides where it runs from.
+- The game takes up to 5 GB of memory. The start wants 4 GB left beside it; the watch closes it below 3 GB, and when it
+  keeps the keyboard.
 
 After an update of the game: read what it sends out, as `closed-game.ps1` says, then write its files down as read:
 

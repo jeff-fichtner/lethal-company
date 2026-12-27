@@ -59,14 +59,14 @@ namespace Live.Tools
             return new { leads = way != null, ms, length = way == null ? 0 : Thinking.Way.Length(way.Select(Threats.Numbers).ToArray()), corners = way?.Select(c => string.Join(",", StateTools.Round(c))) };
         }
 
-        [LiveTool("links", "The jumps, drops and ladders that join pieces of the walkable map, nearest first, each direction by itself: from, to, whether it is a ladder, how wide the gap in the ground is, and whether a person gets over it with a free hand and with both hands full.")]
+        [LiveTool("links", "The jumps, drops and ladders that join pieces of the walkable map, nearest first, each direction by itself: from, to, whether it is a ladder, how wide the gap in the ground and how high the barrier is, and whether a person gets over it with a free hand and with both hands full.")]
         public static object Links(float within = 60)
         {
             return WalkableMap.All()
                 .Select(c => (link: c.crossing, c.kind, far: Mathf.Min(Vector3.Distance(WalkableMap.Of(c.crossing.From), Here.Feet), Vector3.Distance(WalkableMap.Of(c.crossing.To), Here.Feet))))
                 .Where(l => l.far < within)
                 .OrderBy(l => l.far)
-                .Select(l => new { from = StateTools.Round(WalkableMap.Of(l.link.From)), to = StateTools.Round(WalkableMap.Of(l.link.To)), l.kind, l.link.Ladder, gap = Math.Round(l.link.Gap, 1), freeHand = l.link.Passable(false), bothHands = l.link.Passable(true) });
+                .Select(l => new { from = StateTools.Round(WalkableMap.Of(l.link.From)), to = StateTools.Round(WalkableMap.Of(l.link.To)), l.kind, l.link.Ladder, gap = Math.Round(l.link.Gap, 1), barrier = float.IsInfinity(l.link.Barrier) ? "none gets over" : l.link.Barrier.ToString("0.0"), freeHand = l.link.Passable(false), bothHands = l.link.Passable(true) });
         }
 
         [LiveTool("feel_around", "For each direction from the player: how far one can walk before a wall, and how deep the ground drops 1.5 m out.")]

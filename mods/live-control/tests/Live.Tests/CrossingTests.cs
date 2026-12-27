@@ -35,6 +35,14 @@ public class CrossingTests
         Assert.Equal(passable, new Crossing(Below, new Vector3(gap + 1, up, 0), gap: gap).Passable(bothHands: false));
     }
 
+    [Theory]
+    [InlineData(2.3f, true)]
+    [InlineData(3f, false)]
+    public void APersonJumpsARail_OnlyAsHighAsTheFeetGet(float barrier, bool passable)
+    {
+        Assert.Equal(passable, new Crossing(Below, new Vector3(3, 1, 0), barrier: barrier).Passable(bothHands: false));
+    }
+
     [Fact]
     public void ALadderThatTakesFullHands_IsOpenToThem()
     {
@@ -65,6 +73,19 @@ public class CrossingTests
         var way = Crossings.Shortest(Below, Behind, [far, near], Walk)!;
 
         Assert.Equal([Below, near.From, near.To, Behind], way);
+    }
+
+    [Fact]
+    public void WhereTheWayIsKnownToBeShort_FarCrossingsAreNotLookedAt()
+    {
+        var near = new Crossing(new Vector3(9, 0, 5), new Vector3(11, 1, 5));
+        var far = new Crossing(new Vector3(9, 0, 50), new Vector3(11, 1, 50));
+        var asked = new List<Vector3>();
+
+        var way = Crossings.Shortest(Below, Behind, [far, near], (a, b) => { asked.Add(b); return Walk(a, b); }, most: 40)!;
+
+        Assert.Equal([Below, near.From, near.To, Behind], way);
+        Assert.DoesNotContain(far.From, asked);
     }
 
     [Fact]

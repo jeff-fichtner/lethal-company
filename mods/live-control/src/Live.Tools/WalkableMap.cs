@@ -22,6 +22,8 @@ namespace Live.Tools
         // From here, in front of a ladder, a jump clears the edge above it.
         private const float RunUp = 1.75f;
 
+        private const float Nearby = 5f;
+
         // What lies between two crossings seldom changes. Each stretch is looked at again at a time of its own.
         private const float Remembered = 10f;
 
@@ -33,6 +35,12 @@ namespace Live.Tools
         private static List<(Crossing crossing, int kind)> _crossings = new List<(Crossing, int)>();
         private static readonly Dictionary<(Numbers from, Numbers to, bool bothHands), (float until, IReadOnlyList<Numbers>? way)> Stretches =
             new Dictionary<(Numbers, Numbers, bool), (float, IReadOnlyList<Numbers>?)>();
+        // The last way to a place: from nearby, the next one is about as long.
+        private static readonly Dictionary<(Numbers to, bool bothHands), (Numbers from, float metres)> Lately = new Dictionary<(Numbers, bool), (Numbers, float)>();
+        private static readonly Dictionary<(Vector3 from, Vector3 to), (float gap, float barrier)> Between = new Dictionary<(Vector3, Vector3), (float, float)>();
+
+        // Ladders the map leaves out: a way that the map gives can be longer than one over these.
+        private static List<Crossing> _unlinked = new List<Crossing>();
         private static float _read = float.NegativeInfinity;
 
         // Not Unity's, which the game draws from.
@@ -49,14 +57,40 @@ namespace Live.Tools
             }
             var all = All();
             var barred = all.Where(c => !c.crossing.Passable(bothHands)).ToList();
+            var most = float.PositiveInfinity;
             if (Barred(corners) == null)
             {
-                return corners.Select(Of).ToArray();
+                most = Thinking.Way.Length(corners);
+                if (!_unlinked.Any(c => c.Passable(bothHands) && Numbers.Distance(Of(start), c.From) + Numbers.Distance(c.From, c.To) + Numbers.Distance(c.To, Of(end)) < most))
+                {
+                    return corners.Select(Of).ToArray();
+                }
             }
             // The open crossings of the kinds that are no ground are taken one by one.
             var kinds = NoGround.Select(NavMesh.GetAreaFromName).Where(k => k >= 0).Aggregate(NavMesh.AllAreas, (mask, kind) => mask & ~(1 << kind));
             var open = all.Where(c => c.crossing.Passable(bothHands) && (kinds & (1 << c.kind)) == 0 && Mathf.Abs(c.crossing.From.Y - start.y) < OneSide).Select(c => c.crossing).ToList();
-            return Crossings.Shortest(Of(start), Of(end), open, Walk)?.Select(Of).ToArray();
+            IReadOnlyList<Numbers>? found = null;
+            var goal = (Of(end), bothHands);
+            if (Lately.TryGetValue(goal, out var lately) && Numbers.Distance(lately.from, Of(start)) < Nearby)
+            {
+                found = Crossings.Shortest(Of(start), Of(end), open, Walk, Mathf.Min(most, lately.metres + (2 * Nearby)));
+            }
+            found ??= Crossings.Shortest(Of(start), Of(end), open, Walk, most);
+            if (most < (found == null ? float.PositiveInfinity : Thinking.Way.Length(found)))
+            {
+                found = corners;
+            }
+            if (found == null)
+            {
+                Lately.Remove(goal);
+                return null;
+            }
+            if (Lately.Count > 500)
+            {
+                Lately.Clear();
+            }
+            Lately[goal] = (Of(start), Thinking.Way.Length(found));
+            return found.Select(Of).ToArray();
 
             IReadOnlyList<Numbers>? Walk(Numbers from, Numbers to)
             {
@@ -149,6 +183,7 @@ namespace Live.Tools
                 .ToList();
             // The map leaves some ladders out: the ship's rear one stands on every moon and is linked on few.
             var climb = NavMesh.GetAreaFromName(Climb);
+            var onMap = crossings.Count;
             foreach (var ladder in ladders)
             {
                 var low = Grounded(ladder.bottomOfLadderPosition.position);
@@ -170,6 +205,7 @@ namespace Live.Tools
                 Stretches.Clear();
             }
             _crossings = crossings;
+            _unlinked = crossings.Skip(onMap).Select(c => c.crossing).ToList();
             return _crossings;
         }
 
@@ -184,7 +220,47 @@ namespace Live.Tools
 
         private static Crossing Made(Vector3 from, Vector3 to, InteractTrigger? ladder, bool tight)
         {
-            return new Crossing(Of(from), Of(to), ladder != null, ladder != null && WithBothHandsFull(ladder), tight, Gap(from, to));
+            return new Crossing(Of(from), Of(to), ladder != null, ladder != null && WithBothHandsFull(ladder), tight, Lies(from, to).gap, Lies(from, to).barrier);
+        }
+
+        /// <summary>What lies between the ends of a crossing. Looked at once, as walls and pits stay.</summary>
+        private static (float gap, float barrier) Lies(Vector3 from, Vector3 to)
+        {
+            if (!Between.TryGetValue((from, to), out var lies))
+            {
+                if (Between.Count > 2000)
+                {
+                    // Those of earlier moons.
+                    Between.Clear();
+                }
+                lies = (Gap(from, to), Barrier(from, to));
+                Between[(from, to)] = lies;
+            }
+            return lies;
+        }
+
+        /// <summary>How high above the ground at <paramref name="from"/> the feet have to get to pass, or infinity where nobody does.</summary>
+        private static float Barrier(Vector3 from, Vector3 to)
+        {
+            const float Step = 0.1f;
+            // Room for somebody who ducks, over the rail or under a beam.
+            const float Body = 1f;
+            var free = 0f;
+            for (var height = 0.3f; height < Crossing.Clears + Body + Step; height += Step)
+            {
+                var up = Vector3.up * height;
+                var end = new Vector3(to.x, from.y, to.z);
+                if (Physics.Linecast(from + up, end + up, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+                {
+                    free = 0;
+                }
+                else if ((free += Step) >= Body)
+                {
+                    var bottom = height - free;
+                    return bottom < 0.35f ? 0 : bottom + Step;
+                }
+            }
+            return float.PositiveInfinity;
         }
 
         /// <summary>The widest stretch between two places with no ground under it.</summary>
