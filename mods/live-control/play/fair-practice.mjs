@@ -31,6 +31,10 @@ for (let day = 1; day <= Number(days) && !fs.existsSync(path.join(folder, "stop"
   await set("StartOfRound.Instance.overrideRandomSeed", true);
   await set("StartOfRound.Instance.overrideSeedNumber", seed);
   await set("TimeOfDay.Instance.timeUntilDeadline", 3 * (await read("TimeOfDay.Instance.totalTime")));
+  // Weeds spread with every day on a moon, and Bush Wolves live in them: after weeks of practice there are more than a season ever sees.
+  for (let level = 0; level < (await read("StartOfRound.Instance.levels.Length")); level++) {
+    await set(`StartOfRound.Instance.levels[${level}].moldSpreadIterations`, 0);
+  }
   await set("UnityEngine.Time.timeScale", Number(speed));
   const before = await run();
   const fetch = !before.tools.some((t) => /flashlight/i.test(t));
