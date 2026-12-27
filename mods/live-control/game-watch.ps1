@@ -30,6 +30,26 @@ function Get-PlayersGame([string[]]$folders)
     }
 }
 
+# Puts a game's window behind all others, without closing, hiding or activating it. Whether it has one yet.
+function Move-Behind([Diagnostics.Process]$game)
+{
+    if (-not ('Watch.Window' -as [type]))
+    {
+        Add-Type -Namespace Watch -Name Window -MemberDefinition '[DllImport("user32", SetLastError = true)] public static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);'
+    }
+    $game.Refresh()
+    if ($game.MainWindowHandle -eq [IntPtr]::Zero)
+    {
+        return $false
+    }
+    # 1: below all others. 0x13: its size, its place and the keyboard stay as they are.
+    if (-not [Watch.Window]::SetWindowPos($game.MainWindowHandle, [IntPtr]1, 0, 0, 0, 0, 0x13))
+    {
+        throw "the game's window can't be put behind the others (Windows error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))"
+    }
+    return $true
+}
+
 # How a running game, or a program it started, reaches outside this machine; nothing when it doesn't. Throws when it
 # can't look.
 function Get-WayOut([Diagnostics.Process]$game)

@@ -56,7 +56,8 @@ if (Test-Path $log)
 $game = Start-Process (Join-Path $copy 'Lethal Company.exe') -ArgumentList $arguments -WorkingDirectory $copy -WindowStyle ($Show ? 'Normal' : 'Minimized') -PassThru
 try
 {
-    $watch = Start-Process pwsh -ArgumentList '-NoProfile', '-File', "`"$PSScriptRoot/watch-bot-game.ps1`"", '-Id', $game.Id, '-Log', "`"$log`"" -WindowStyle Hidden -PassThru
+    $watchArguments = @('-NoProfile', '-File', "`"$PSScriptRoot/watch-bot-game.ps1`"", '-Id', $game.Id, '-Log', "`"$log`"") + @(if ($Show) { '-Show' })
+    $watch = Start-Process pwsh -ArgumentList $watchArguments -WindowStyle Hidden -PassThru
     $game.PriorityClass = 'BelowNormal'
     $game.Id | Set-Content (Join-Path $bot 'pid.txt')
     $watching = $false

@@ -15,6 +15,16 @@ Start-Sleep 5
 Start-Sleep 20
 '@ | Set-Content (Join-Path $folder 'load.ps1')
 
+# A small window of 25 seconds.
+@'
+Add-Type -AssemblyName System.Windows.Forms
+$form = [Windows.Forms.Form]@{ Text = 'Stands in for the game'; Width = 300; Height = 120 }
+$timer = [Windows.Forms.Timer]@{ Interval = 23000 }
+$timer.Add_Tick({ $form.Close() })
+$timer.Start()
+[Windows.Forms.Application]::Run($form)
+'@ | Set-Content (Join-Path $folder 'window.ps1')
+
 $closed = 'closed the game: '
 $cases = @(
     @{ name = 'quiet'; closes = $false; says = 'the game is closed' }
@@ -27,6 +37,7 @@ $cases = @(
     @{ name = 'player'; closes = $true; says = $closed + 'the player has Trial open' }
     @{ name = 'blind'; closes = $true; says = $closed + 'it can''t be watched: no answer' }
     @{ name = 'watch killed'; closes = $true; says = 'watching process' }
+    @{ name = 'window'; closes = $false; says = 'the window is kept behind the others' }
 )
 # The real watch beside one changed look: a player's game is open, or a look that always fails.
 $changed = @{ player = "function Get-PlayersGame { 'Trial' }"; blind = "function Get-WayOut { throw 'no answer' }" }
@@ -47,6 +58,10 @@ try
         $case.game = if ($does -eq 'library')
         {
             Start-Process pwsh -ArgumentList '-NoProfile', '-File', "`"$(Join-Path $folder 'load.ps1')`"" -WindowStyle Hidden -PassThru
+        }
+        elseif ($does -eq 'window')
+        {
+            Start-Process pwsh -ArgumentList '-NoProfile', '-WindowStyle', 'Hidden', '-File', "`"$(Join-Path $folder 'window.ps1')`"" -PassThru
         }
         else
         {

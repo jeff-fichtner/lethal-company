@@ -1,6 +1,7 @@
 # Runs beside the bot's game until it ends, and closes it when the player starts a game, when it reaches outside this
-# machine, when memory gets short, or when it can't be watched. The game ends with this script, however that ends.
-param([Parameter(Mandatory)][int]$Id, [Parameter(Mandatory)][string]$Log, [double]$LeastFree = 3)
+# machine, when memory gets short, or when it can't be watched. Keeps the game's window behind all others, unless -Show
+# is given. The game ends with this script, however that ends.
+param([Parameter(Mandatory)][int]$Id, [Parameter(Mandatory)][string]$Log, [double]$LeastFree = 3, [switch]$Show)
 $ErrorActionPreference = 'Stop'
 . $PSScriptRoot/game-watch.ps1
 
@@ -13,6 +14,7 @@ $lowest = [double]::MaxValue
 $most = 0
 $watching = $false
 $blind = 0
+$behind = $false
 $why = $null
 $game = $null
 try
@@ -30,6 +32,11 @@ try
             $why = if ($players) { "the player has $players open" }
                 elseif ($free -lt $LeastFree) { 'only {0:0.0} GB of memory is free' -f $free }
                 else { Get-WayOut $game }
+            if (-not $Show -and (Move-Behind $game) -and -not $behind)
+            {
+                Write-Log 'the window is kept behind the others'
+                $behind = $true
+            }
             $most = [Math]::Max($most, $game.PrivateMemorySize64 / 1GB)
             $blind = 0
         }

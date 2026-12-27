@@ -67,6 +67,10 @@ namespace Live.Tools
             yield return new WaitForSeconds(3f);
             // Nobody else is in the bot's game, and its voice chat would record this machine's microphone.
             StartOfRound.Instance.voiceChatModule.enabled = false;
+            // Behind other windows, or with the screen asleep, the screen's rhythm comes a few times a second only, and the
+            // game would wait for it at every frame.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
             yield return new Answer(StateTools.Now());
         }
 
