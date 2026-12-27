@@ -62,3 +62,8 @@ export async function call(name, args = {}) {
     return text;
   }
 }
+
+/** What the mod tells of itself without a token. */
+export async function health() {
+  return (await send(`${address}/health`)).json();
+}

@@ -6,11 +6,23 @@ namespace Live.Tools.Fair
     /// <summary>What stays open in a counted game: orders to the fair player, and what stands on a player's own screens.</summary>
     public static class PlayTools
     {
-        [LiveTool("count_game", "Makes this a counted game: until the game is closed, only the fair tools answer and the code stays as it is.", Fair = true)]
+        [LiveTool("count_game", "Makes this new game a counted one: only the fair tools answer, on this save and this build, also after a restart, until counted-game.json is taken out of the saves folder. The first tool to call after start_session.", Fair = true)]
         public static object Count()
         {
-            CountedGame.Lock();
-            return new { counted = true };
+            var round = Here.Round;
+            var clock = Here.Clock;
+            var credits = UnityEngine.Object.FindObjectOfType<Terminal>().groupCredits;
+            var notNew = !round.inShipPhase ? "the ship isn't in orbit"
+                : round.gameStats.daysSpent != 0 ? $"{round.gameStats.daysSpent} days are played"
+                : clock.timesFulfilledQuota != 0 || clock.profitQuota != clock.quotaVariables.startingQuota || clock.quotaFulfilled != 0 ? "the first quota isn't the one that runs"
+                : clock.daysUntilDeadline != clock.quotaVariables.deadlineDaysAmount ? $"{clock.daysUntilDeadline} days are left"
+                : credits != clock.quotaVariables.startingCredits ? $"there are {credits} credits"
+                : Here.Stored.Count != 0 ? "there is scrap aboard"
+                : UnityEngine.Time.timeScale != 1 ? "the game's speed is changed"
+                : round.overrideRandomSeed ? "the seed is chosen"
+                : null;
+            CountedGame.Now!.Begin(GameNetworkManager.Instance.saveFileNum + 1, notNew);
+            return new { counted = true, save = CountedGame.Now.Save };
         }
 
         [LiveTool("fair_day", "Starts a day's work on the moon the ship stands on. It runs on its own; fair_run tells how it goes.", Fair = true)]
@@ -70,6 +82,7 @@ namespace Live.Tools.Fair
                 daysPlayed = round.gameStats.daysSpent,
                 buyingRate = round.companyBuyingRate,
                 credits = terminal.groupCredits,
+                fired = round.firingPlayersCutsceneRunning,
                 alive = !me.isPlayerDead,
                 me.health,
                 inside = me.isInsideFactory,

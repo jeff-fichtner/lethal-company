@@ -24,6 +24,9 @@ namespace Live.Host
 
         public string? Loaded { get; private set; }
 
+        /// <summary>The library the tools in use came from.</summary>
+        public string? LoadedFile { get; private set; }
+
         public int Count => _tools?.Count ?? 0;
 
         /// <summary>Loads the newest build of the tools. When that fails, the ones in use stay.</summary>
@@ -46,6 +49,7 @@ namespace Live.Host
             _tools?.Unload();
             _tools = tools;
             Loaded = assembly.GetName().Name;
+            LoadedFile = file.FullName;
             return new JObject { ["loaded"] = Loaded, ["tools"] = tools.Count };
         }
 
@@ -63,11 +67,12 @@ namespace Live.Host
 
         public object? Call(string name, JObject arguments)
         {
-            if (name == "reload_tools" && CountedGame.Locked)
+            if (name != "reload_tools")
             {
-                throw new ToolException("This is a counted game: its code stays as it is");
+                return Current().Call(name, arguments, CountedGame.Now);
             }
-            return name == "reload_tools" ? new Answer(Reload()) : Current().Call(name, arguments);
+            var refusal = CountedGame.Now?.Refusal(name, fair: false);
+            return refusal == null ? new Answer(Reload()) : throw new ToolException(refusal);
         }
 
         public void Unload()

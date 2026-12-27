@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using BepInEx;
 using Live.Protocol;
 using Newtonsoft.Json.Linq;
@@ -51,6 +52,10 @@ namespace Live.Host
                 // The server still starts, so that reload_tools can load a repaired build.
                 Logger.LogError($"The tools didn't load: {e}");
             }
+            var libraries = Directory.GetFiles(Paths.PluginPath, "*.dll", SearchOption.AllDirectories);
+            CountedGame.Now = new CountedGame(
+                _settings.SavesFolder,
+                CountedGame.BuildOf(_tools.LoadedFile == null ? libraries : libraries.Append(_tools.LoadedFile).ToArray()));
             var endpoint = new McpEndpoint("lethal-ai", Info.Metadata.Version.ToString(), Instructions, _tools.List, Call);
             _server = new HttpServer(_settings.Port, _settings.Token, endpoint, Health, Logger);
             _server.Start();
@@ -85,6 +90,7 @@ namespace Live.Host
                 ["game"] = "Lethal Company",
                 ["tools"] = _tools!.Count,
                 ["loaded"] = _tools.Loaded,
+                ["counted"] = CountedGame.Now!.Locked,
                 ["nothingOut"] = true,
                 ["refused"] = NothingOut.Refused,
                 ["background"] = Background.On,

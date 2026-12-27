@@ -22,6 +22,8 @@ namespace Live.Tools
             {
                 throw new ToolException("A game is already running");
             }
+            var saved = new ES3Settings($"LCSaveFile{file}").FullPath;
+            CountedGame.Now!.Load(file, File.Exists(saved) ? CountedGame.HashOf(saved) : null);
             var launch = Object.FindObjectOfType<PreInitSceneScript>();
             if (launch != null)
             {
@@ -108,6 +110,7 @@ namespace Live.Tools
             {
                 throw new ToolException($"The save failed: {(written ? $"it holds {saved} credits, the game {credits}" : "the file wasn't written")}. The game's log says why.");
             }
+            CountedGame.Now!.Saved(CountedGame.HashOf(file));
             return new { file = manager.currentSaveFileName, credits, quota = Here.Clock.profitQuota, daysLeft = Here.Clock.daysUntilDeadline, moon = round.currentLevel.PlanetName };
 
             void Hear(string text, string stack, LogType kind)

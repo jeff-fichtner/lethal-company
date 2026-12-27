@@ -52,15 +52,17 @@ namespace Live.Protocol
         }
 
         /// <summary>Calls a tool; what it returns is the method's own return value.</summary>
-        public object? Call(string name, JObject arguments)
+        /// <param name="counted">Says whether the tool may be called now; without it, every one may.</param>
+        public object? Call(string name, JObject arguments, CountedGame? counted = null)
         {
             if (!_tools.TryGetValue(name, out var tool))
             {
                 throw new ToolException($"There is no tool named {name}. The tools are: {string.Join(", ", _tools.Keys)}");
             }
-            if (CountedGame.Locked && !tool.Fair)
+            var refusal = counted?.Refusal(name, tool.Fair);
+            if (refusal != null)
             {
-                throw new ToolException($"This is a counted game: {name} stays shut until the game is closed");
+                throw new ToolException(refusal);
             }
             return tool.Call(arguments);
         }
