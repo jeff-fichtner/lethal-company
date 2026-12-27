@@ -37,6 +37,13 @@ namespace Live.Tools.Thinking
 
         private static readonly (int x, int z)[] Directions = { (1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1) };
 
+        // A turret takes a moment and a half from noticing somebody to the first shot: enough to run this far to cover.
+        private const float Dash = 3.5f;
+
+        // What a step costs where cover is that near.
+        private const float DashWeight = 6;
+
+        private readonly Dictionary<Func<Vector3, bool>, (int count, Dictionary<(int, int, int), float> depths)> _depths = new Dictionary<Func<Vector3, bool>, (int, Dictionary<(int, int, int), float>)>();
         private readonly Func<Vector3, Vector3, bool> _open;
         private readonly Dictionary<(int x, int y, int z), Vector3> _cells = new Dictionary<(int, int, int), Vector3>();
         private readonly Dictionary<((int, int, int) from, int direction), bool> _steps = new Dictionary<((int, int, int), int), bool>();
@@ -271,20 +278,74 @@ namespace Live.Tools.Thinking
                 }
             }
             // One seen beyond the ground known so far is measured as the crow flies.
-            var guns = dangers.Where(d => d.Covers != null).ToList();
+            var guns = dangers.Where(d => d.Covers != null).Select(d => (gun: d, depths: Depths(d.Covers!))).ToList();
             var others = dangers.Where(d => !d.Walks && d.Covers == null).Concat(walkers.Where(w => w.reach.Count == 0).Select(w => w.danger)).ToList();
             return cell =>
             {
                 fears.TryGetValue(cell, out var fear);
                 return _cells.TryGetValue(cell, out var place)
-                    ? (fear + others.Sum(d => Fear(d, Vector3.Distance(place, d.Center))), guns.Sum(g => Shot(g, place)))
+                    ? (fear + others.Sum(d => Fear(d, Vector3.Distance(place, d.Center))), guns.Sum(g => Shot(g.gun, place, g.depths.TryGetValue(cell, out var depth) ? depth : 0)))
                     : (fear, 0);
             };
         }
 
-        private static float Shot(Danger gun, Vector3 place)
+        private static float Shot(Danger gun, Vector3 place, float depth)
         {
-            return Vector3.Distance(place, gun.Center) < gun.Radius && gun.Covers!(place) ? gun.Weight * Step : 0;
+            var weight = depth > Dash ? gun.Weight : DashWeight;
+            return depth > 0 && Vector3.Distance(place, gun.Center) < gun.Radius ? weight * Step : 0;
+        }
+
+        /// <summary>Whether cover from a line of fire is too far from a place to be reached before the first shot.</summary>
+        public bool DeepInFire(Vector3 place, Func<Vector3, bool> covers)
+        {
+            var cell = Nearest(place, 2);
+            return covers(place) && (cell == null || (Depths(covers).TryGetValue(cell.Value, out var depth) && depth > Dash));
+        }
+
+        /// <summary>For each seen place in a line of fire, the metres on foot to the nearest seen place outside it.</summary>
+        private Dictionary<(int, int, int), float> Depths(Func<Vector3, bool> covers)
+        {
+            if (_depths.TryGetValue(covers, out var known) && known.count == _cells.Count)
+            {
+                return known.depths;
+            }
+            var under = new HashSet<(int, int, int)>(_cells.Where(c => covers(c.Value)).Select(c => c.Key));
+            var depths = under.ToDictionary(c => c, _ => float.PositiveInfinity);
+            var open = new SortedSet<(float metres, (int, int, int) cell)>();
+            foreach (var cell in under)
+            {
+                Reach(cell, 0, n => !under.Contains(n), _ => cell);
+            }
+            while (open.Count > 0)
+            {
+                var (metres, cell) = open.Min;
+                open.Remove(open.Min);
+                if (metres <= depths[cell])
+                {
+                    Reach(cell, metres, under.Contains, n => n);
+                }
+            }
+            _depths[covers] = (_cells.Count, depths);
+            return depths;
+
+            void Reach((int, int, int) from, float metres, Func<(int, int, int), bool> counts, Func<(int, int, int), (int, int, int)> which)
+            {
+                for (var i = 0; i < Directions.Length; i++)
+                {
+                    var next = Neighbour(from, i);
+                    if (next == null || !counts(next.Value) || !Free(from, i, _cells[next.Value]))
+                    {
+                        continue;
+                    }
+                    var far = metres + Vector3.Distance(_cells[from], _cells[next.Value]);
+                    var cell = which(next.Value);
+                    if (far < depths[cell])
+                    {
+                        depths[cell] = far;
+                        open.Add((far, cell));
+                    }
+                }
+            }
         }
 
         private static float Fear(Danger danger, float far)

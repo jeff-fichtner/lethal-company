@@ -24,6 +24,9 @@ namespace Live.Tools.Thinking
 
         public int Carried { get; set; }
 
+        /// <summary>What the scrap in the hands is worth.</summary>
+        public int Load { get; set; }
+
         /// <summary>The day, 0 to 1: read off the clock, or counted on since it was last in view.</summary>
         public float DayPart { get; set; }
 
@@ -93,10 +96,16 @@ namespace Live.Tools.Thinking
         private const float Wary = 25f;
 
         // Below this one more bite or fall may be the last.
-        private const int Hurt = 45;
+        public const int Hurt = 45;
 
         // Heavier than this, it goes home.
         private const float Laden = 1.75f;
+
+        // Scrap worth this much is brought aboard before looking further: a death loses it.
+        private const int GoodLoad = 60;
+
+        // Metres worth walking for one more small piece with a good load in the hands.
+        private const float Handy = 20;
 
         // What a piece nobody scanned is likely worth.
         private const int Unscanned = 35;
@@ -208,16 +217,21 @@ namespace Live.Tools.Thinking
                 .Select(s => (s.thing, metres: s.metres ?? 0, score: (s.metres ?? 0) / MathF.Sqrt(s.thing.Worth ?? Unscanned)))
                 .OrderBy(s => s.score)
                 .ToList();
-            var small = pieces.Where(s => !s.thing.TwoHanded).Select(s => s.thing).FirstOrDefault();
+            var laden = self.Load >= GoodLoad;
+            var small = pieces.Where(s => !s.thing.TwoHanded && (!laden || s.metres < Handy)).Select(s => s.thing).FirstOrDefault();
             if (small != null)
             {
                 return new Act(Deed.Take, small.Worth == null ? "not scanned" : $"worth {small.Worth}", small);
             }
             // A piece for both hands ends the round, so it comes last: once the load is worth the way, the time is short, or nothing else is left.
-            var (big, far, _) = pieces.FirstOrDefault();
-            if (big != null && (opening == null || self.FreeSlots <= Worthwhile || (left / 2) - far < Spare))
+            var (big, far, _) = pieces.FirstOrDefault(s => !laden || s.metres < Handy);
+            if (big != null && (laden || opening == null || self.Load + (big.Worth ?? Unscanned) >= GoodLoad || self.FreeSlots <= Worthwhile || (left / 2) - far < Spare))
             {
                 return new Act(Deed.Take, $"worth {big.Worth}, the last piece of the round", big);
+            }
+            if (laden && Out(known, self, $"a load worth {self.Load} goes aboard first") is Act aboard)
+            {
+                return aboard;
             }
             if (opening != null)
             {
@@ -433,10 +447,10 @@ namespace Live.Tools.Thinking
             return place == null ? new Act(Deed.StandStill, why) : new Act(Deed.Hide, why, from, place);
         }
 
-        /// <summary>One may run through a turret's line of fire, but nobody stops in it.</summary>
+        /// <summary>Nobody goes to a place in a turret's line of fire from which cover is out of reach.</summary>
         private static bool UnderFire(Known known, Vector3 place)
         {
-            return known.Of(Sort.Trap).Any(t => t.Covers != null && t.Covers(place));
+            return known.Of(Sort.Trap).Any(t => t.Covers != null && known.Ground.DeepInFire(place, t.Covers));
         }
 
         /// <summary>A hoarding bug lets nobody take what lies at its nest, a bird its egg.</summary>

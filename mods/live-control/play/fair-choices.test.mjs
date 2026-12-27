@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { moonsOn, nextStop, shopping } from "./fair-choices.mjs";
+import { enoughToday, moonsOn, nextStop, shopping } from "./fair-choices.mjs";
 
 const SCREEN = `Welcome to the exomoons catalogue.
 
@@ -31,4 +31,9 @@ test("a lamp is bought when there is none and money for it", () => {
   assert.deepEqual(shopping({ credits: 60, tools: [] }), ["pro flashlight"]);
   assert.deepEqual(shopping({ credits: 60, tools: ["Pro-flashlight"] }), []);
   assert.deepEqual(shopping({ credits: 20, tools: [] }), []);
+});
+
+test("a day has to bring what the quota still lacks, and nothing once that is aboard", () => {
+  assert.equal(enoughToday({ quota: 130, sold: 0, ship: { value: 60 } }), 75);
+  assert.equal(enoughToday({ quota: 130, sold: 0, ship: { value: 140 } }), 0);
 });

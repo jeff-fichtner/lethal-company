@@ -77,6 +77,8 @@ namespace Live.Tools
             var duckUntil = -100f;
             var leapt = -100f;
             var pitAt = -100f;
+            var edgeAt = -100f;
+            var edge = false;
             while (true)
             {
                 if (!Here.Alive)
@@ -203,7 +205,13 @@ namespace Live.Tools
                     yield return null;
                     continue;
                 }
-                if (GapAhead(me, next))
+                if (GapAhead(me, next) && Fair.Eyes.Leads && OverAPit(me, me + ((next - me).normalized * 2.4f)))
+                {
+                    Fair.Eyes.Stopped(me, next);
+                    planned = -100;
+                    stuck++;
+                }
+                else if (GapAhead(me, next))
                 {
                     yield return Jump();
                 }
@@ -220,6 +228,16 @@ namespace Live.Tools
                 Controls.LookAhead();
                 Controls.WalkTowards(next);
                 Pace(Vector3.Distance(me, goal));
+                if (Time.time > edgeAt + 0.15f)
+                {
+                    edgeAt = Time.time;
+                    edge = Fair.Eyes.Leads && PitAround(me);
+                }
+                if (edge)
+                {
+                    // Running, one overshoots a corner by a step.
+                    Controls.Sprint = false;
+                }
                 var low = Quiet || Time.time < duckUntil || LowAhead(me, next);
                 if (low)
                 {

@@ -14,13 +14,13 @@ namespace Live.Tools.Fair
         }
 
         [LiveTool("fair_day", "Starts a day's work on the moon the ship stands on. It runs on its own; fair_run tells how it goes.", Fair = true)]
-        public static object Day([Arg("The part of the day by which to be aboard for good")] float aboard = 0.62f, [Arg("The entrance to begin with; 0 is the main one")] int entrance = 0, [Arg("Whether something was ordered that the drop ship brings")] bool fetch = false)
+        public static object Day([Arg("The part of the day by which to be aboard for good")] float aboard = 0.62f, [Arg("The entrance to begin with; 0 is the main one")] int entrance = 0, [Arg("Whether something was ordered that the drop ship brings")] bool fetch = false, [Arg("What the day has to bring: once that much is aboard, no risk is taken for more")] int enough = 9999)
         {
             if (!Here.Landed)
             {
                 throw new ToolException("The ship stands on no moon");
             }
-            Controls.Body.StartCoroutine(Player.Day(aboard, entrance, fetch));
+            Controls.Body.StartCoroutine(Player.Day(aboard, entrance, fetch, enough));
             return new { started = Player.Busy };
         }
 
@@ -73,6 +73,7 @@ namespace Live.Tools.Fair
                 alive = !me.isPlayerDead,
                 me.health,
                 inside = me.isInsideFactory,
+                aboard = Here.OnShip,
                 carries = Here.Carried.Select(i => $"{i.itemProperties.itemName} ({i.scrapValue})"),
                 ship = new { count = Here.Stored.Count, value = Here.Stored.Sum(i => i.scrapValue) },
                 tools = Eyes.Tools(round.middleOfShipNode.position, 9).Where(t => t.isInShipRoom).Concat(Here.Carried.Where(i => !i.itemProperties.isScrap)).Select(i => i.itemProperties.itemName),

@@ -32,6 +32,9 @@ namespace Live.Tools.Fair
 
         // The door it came out by is watched, or there is nothing left behind it.
         private static bool _watched;
+
+        // Everything it could get to from that door has been looked at.
+        private static bool _workedOut;
         private static int _health;
         private static float _checked;
         private static List<GrabbableObject> _carried = new List<GrabbableObject>();
@@ -49,7 +52,8 @@ namespace Live.Tools.Fair
         public static float Aboard { get; private set; } = 0.62f;
 
         /// <summary>Rounds between the ship and the building until the day is over, then waits aboard.</summary>
-        public static IEnumerator Day(float aboard, int entrance, bool fetch)
+        /// <param name="enough">What the day has to bring: once that is aboard, no risk is taken for more.</param>
+        public static IEnumerator Day(float aboard, int entrance, bool fetch, int enough)
         {
             if (Busy)
             {
@@ -60,6 +64,7 @@ namespace Live.Tools.Fair
             Log.Clear();
             _glances = 0;
             _alarms = 0;
+            _workedOut = false;
             _carried.Clear();
             _health = Here.Me.health;
             Eyes.Begin();
@@ -79,11 +84,18 @@ namespace Live.Tools.Fair
             }
             var round = 0;
             var emptyRounds = 0;
+            var before = Here.Stored.Sum(i => i.scrapValue);
             while (Here.Alive && Here.Landed)
             {
+                var brought = Here.Stored.Sum(i => i.scrapValue) - before;
+                if (Here.OnShip && brought >= enough)
+                {
+                    Tell($"stays aboard: {brought} brought today is enough");
+                    break;
+                }
                 var doors = Eyes.Entrances();
                 var walk = Vector3.Distance(Here.Feet, doors[0].entrancePoint.position) * 1.4f;
-                if (Here.DayPart + (2.6f * walk * DayPerMetre) > Aboard || Here.Me.health < 40 || _alarms > Alarms || emptyRounds > 3)
+                if (Here.DayPart + (2.6f * walk * DayPerMetre) > Aboard || Here.Me.health < Explorer.Hurt || _alarms > Alarms || emptyRounds > 3)
                 {
                     Tell($"stays aboard: {Here.Me.health} health, {_alarms} alarms");
                     break;
@@ -108,9 +120,14 @@ namespace Live.Tools.Fair
                 yield return ToTheShip();
                 var more = Eyes.Inside.Of(Sort.Scrap).Any(s => !Eyes.Inside.GivenUp(s.Id));
                 entrance = ((emptyRounds > 0 && !more) || _watched) && doors.Count > 1 ? doors.First(d => d.entranceId != door.entranceId).entranceId : door.entranceId;
+                if (Here.OnShip && _workedOut && doors.Count < 2)
+                {
+                    Tell("stays aboard: nothing more to find by the only door");
+                    break;
+                }
                 _watched = false;
             }
-            Tell(Here.Me.isPlayerDead ? $"died: {Here.Me.causeOfDeath}, last stood at {_ground}, on the way to {_goal}" : "the day's work is done");
+            Tell(Here.Me.isPlayerDead ? $"died: {Here.Me.causeOfDeath}, last stood at {_ground}, on the way to {_goal}, near {Near()}" : "the day's work is done");
             Moves.Quiet = false;
             Controls.LetGo();
             Eyes.End();
@@ -238,6 +255,7 @@ namespace Live.Tools.Fair
                         _alarms++;
                     }
                     _watched |= act.Why.Contains("way out") || act.Why.Contains("nothing more");
+                    _workedOut = act.Why.Contains("nothing more");
                     var exit = Eyes.Entrances().FirstOrDefault(d => d.entranceId == act.Thing!.Id - 1);
                     if (exit == null)
                     {
@@ -518,12 +536,22 @@ namespace Live.Tools.Fair
                 BothHands = me.twoHanded,
                 Weight = me.carryWeight,
                 Carried = Here.Carried.Count,
+                Load = Here.Carried.Where(i => i.itemProperties.isScrap).Sum(i => i.scrapValue),
                 DayPart = Here.DayPart,
                 DayPerMetre = DayPerMetre,
                 DoorToShip = toShip,
                 Aboard = Aboard,
                 Now = Time.time,
             };
+        }
+
+        /// <summary>The monsters noticed a moment ago, how far off and what they do.</summary>
+        private static string Near()
+        {
+            return string.Join("; ", Eyes.Known.Of(Sort.Monster)
+                .Where(m => m.At > Time.time - 10)
+                .Select(m => $"{m.Name} {Vector3.Distance(Eyes.Of(m.Place), _ground):0} m, doing {m.Doing}")
+                .DefaultIfEmpty("nothing in sight"));
         }
 
         /// <summary>Once a frame: writes down what hurt.</summary>
@@ -554,10 +582,7 @@ namespace Live.Tools.Fair
             }
             if (Here.Me.health < _health)
             {
-                var near = Eyes.Known.Of(Sort.Monster)
-                    .Where(m => m.At > Time.time - 10)
-                    .Select(m => $"{m.Name} {Vector3.Distance(Eyes.Of(m.Place), Here.Feet):0} m, doing {m.Doing}");
-                Tell($"hurt: {_health} to {Here.Me.health} health; {string.Join("; ", near.DefaultIfEmpty("nothing in sight"))}");
+                Tell($"hurt: {_health} to {Here.Me.health} health; {Near()}");
             }
             _health = Here.Me.health;
         }

@@ -6,7 +6,7 @@ import path from "node:path";
 import { botGame, call } from "./live.mjs";
 import { pause } from "./ship.mjs";
 import { picture, playDay, run, until } from "./fair-day.mjs";
-import { moonsOn, nextStop, shopping } from "./fair-choices.mjs";
+import { enoughToday, moonsOn, nextStop, shopping } from "./fair-choices.mjs";
 
 const [target, file, most = "999"] = process.argv.slice(2);
 if (!target || !file) {
@@ -60,7 +60,7 @@ for (let day = 1; day <= Number(most) && !fs.existsSync(path.join(folder, "stop"
       await type(list.map((what) => `${what} 1; confirm`).join("; "));
     }
     tell(`-- day ${before.daysPlayed + 1}: ${moon} (${weather}), ${before.daysLeft} days left, bought ${list.join(" and ") || "nothing"}`);
-    const end = await playDay({ moon, folder: path.join(folder, `day-${day}`), fetch: list.length > 0, tell });
+    const end = await playDay({ moon, folder: path.join(folder, `day-${day}`), fetch: list.length > 0, enough: enoughToday(before), tell });
     tell(`   ${end.alive ? "alive" : "died"} on ${end.moon}, aboard ${end.startedWith} -> ${end.ship.value}`);
   }
   const after = await run();

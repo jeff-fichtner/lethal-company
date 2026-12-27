@@ -1,12 +1,12 @@
 // Practice days for the fair player, one after the other, each on a seed of its own, and one line about each: what it brought home, and what ended it.
-// Practice only: it sets the seed and holds the deadline back. node fair-practice.mjs <folder> <days> <moons, by commas> [seeds, by commas] [speed]
+// Practice only: it sets the seed and holds the deadline back. node fair-practice.mjs <folder> <days> <moons, by commas> [seeds, by commas] [speed] [what a day has to bring]
 import fs from "node:fs";
 import path from "node:path";
 import { call } from "./live.mjs";
 import { pause, read } from "./ship.mjs";
 import { playDay, run } from "./fair-day.mjs";
 
-const [target, days, moons, seeds = "", speed = "1"] = process.argv.slice(2);
+const [target, days, moons, seeds = "", speed = "1", enough = "90"] = process.argv.slice(2);
 if (!target || !days || !moons) {
   throw new Error("Where to, how many days, and which moons? node fair-practice.mjs ../../out/runs/practice/p1 6 experimentation,assurance");
 }
@@ -39,6 +39,8 @@ for (let day = 1; day <= Number(days) && !fs.existsSync(path.join(folder, "stop"
   const end = await playDay({
     moon,
     fetch,
+    enough: Number(enough),
+    stranded: () => call("call_function", { path: "StartOfRound.Instance.ShipLeave" }),
     folder: path.join(folder, name),
     tell: (line) => {
       log.push(line);

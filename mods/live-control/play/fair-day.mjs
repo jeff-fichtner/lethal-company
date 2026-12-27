@@ -26,14 +26,14 @@ export async function picture(folder, name) {
   }
 }
 
-export async function playDay({ moon, folder, aboard = 0.62, entrance = 0, fetch = false, tell = console.log, over: whenOver }) {
+export async function playDay({ moon, folder, aboard = 0.62, entrance = 0, fetch = false, enough, tell = console.log, over: whenOver, stranded }) {
   await call("fair_ship", { act: "fly", moon });
   await call("fair_ship", { act: "land" });
   const landed = await until("landed", 120);
   tell(`landed on ${landed.moon} at ${landed.time}`);
   await pause(4);
   await picture(folder, "1-landed");
-  await call("fair_day", { aboard, entrance, fetch });
+  await call("fair_day", { aboard, entrance, fetch, enough });
   let line = 0;
   let shots = 1;
   let shotAt = Date.now();
@@ -52,13 +52,18 @@ export async function playDay({ moon, folder, aboard = 0.62, entrance = 0, fetch
   }
   const over = await run();
   await whenOver?.();
-  if (over.alive && over.phase === "landed") {
+  const left = over.alive && over.phase === "landed" && !over.aboard;
+  if (left) {
+    // Nobody reaches the lever: the ship leaves by itself at midnight.
+    tell(`  ${over.time} alive, but not aboard`);
+    await stranded?.();
+  } else if (over.alive && over.phase === "landed") {
     await picture(folder, "home");
     await call("fair_ship", { act: "take_off" });
   }
-  const end = await until("orbit", 240);
+  const end = await until("orbit", left ? 1200 : 240);
   await pause(12);
-  return { ...(await run()), alive: over.alive, healthThen: over.health, startedWith: landed.ship.value, endedAt: end.time };
+  return { ...(await run()), alive: over.alive && !left, healthThen: over.health, startedWith: landed.ship.value, endedAt: end.time };
 }
 
 if (process.argv[1].endsWith("fair-day.mjs")) {

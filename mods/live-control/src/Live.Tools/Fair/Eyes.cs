@@ -52,6 +52,7 @@ namespace Live.Tools.Fair
 
         private static Known? _inside;
         private static Known? _outside;
+        private static HashSet<int> _highDoors = new HashSet<int>();
         private static readonly Dictionary<Crossing, bool> _risky = new Dictionary<Crossing, bool>();
         private static List<Numbers> _edges = new List<Numbers>();
         private static float _edged;
@@ -82,6 +83,7 @@ namespace Live.Tools.Fair
         /// <summary>Another day: nothing is known of its building.</summary>
         public static void Begin()
         {
+            _highDoors = new HashSet<int>(HighDoors());
             _inside = new Known(Steps);
             _outside = new Known(Steps);
             _read = 0;
@@ -152,7 +154,21 @@ namespace Live.Tools.Fair
         /// <summary>The building's doors on the player's side: outside, a moon's doors are common knowledge; inside, those noticed.</summary>
         public static List<EntranceTeleport> Entrances()
         {
-            return Moves.Doors().Where(d => !Here.Me.isInsideFactory || Known.Find(d.entranceId + 1) != null).ToList();
+            return Moves.Doors().Where(d => Here.Me.isInsideFactory ? Known.Find(d.entranceId + 1) != null : !_highDoors.Contains(d.entranceId)).ToList();
+        }
+
+        /// <summary>
+        /// The doors outside that no way joins to the ship, as anyone knows who has been to the moon: on Assurance the fire
+        /// exit is a platform high above the ground. Nobody goes in there, nor out.
+        /// </summary>
+        private static IEnumerable<int> HighDoors()
+        {
+            var ship = Here.Round.middleOfShipNode.position;
+            return Here.Me.isInsideFactory || !Here.Landed
+                ? _highDoors.ToList()
+                : Moves.Doors()
+                    .Where(d => d.entranceId > 0 && !(Paths.Floor(d.entrancePoint.position) is Vector3 floor && WalkableMap.Way(ship, floor, bothHands: false) != null && WalkableMap.Way(floor, ship, bothHands: true) != null))
+                    .Select(d => d.entranceId);
         }
 
         /// <summary>A part of the ship, or what stands open on the way to it: the charger, the drop ship, the Company's desk.</summary>
@@ -165,6 +181,7 @@ namespace Live.Tools.Fair
         {
             return Near(t => t.isLadder, within);
         }
+
 
         /// <summary>A trigger one stands before, by the words that show when looking at it.</summary>
         public static InteractTrigger? Trigger(string words, float within)
@@ -373,7 +390,7 @@ namespace Live.Tools.Fair
             }
             foreach (var exit in _exits)
             {
-                if (exit != null && !exit.isEntranceToBuilding)
+                if (exit != null && !exit.isEntranceToBuilding && !_highDoors.Contains(exit.entranceId))
                 {
                     yield return Exit(exit);
                 }

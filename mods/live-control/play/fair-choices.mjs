@@ -41,3 +41,8 @@ export function nextStop({ daysLeft, quota, sold, ship, buyingRate, credits }) {
 export function shopping({ credits, tools }) {
   return credits >= LAMP_COSTS && !tools.some((t) => /flashlight/i.test(t)) ? [LAMP] : [];
 }
+
+/** What a day has to bring: with the quota's worth aboard (at the last day's full price), no more risk is taken. */
+export function enoughToday({ quota, sold, ship }) {
+  return Math.max(0, quota - sold + 5 - ship.value);
+}

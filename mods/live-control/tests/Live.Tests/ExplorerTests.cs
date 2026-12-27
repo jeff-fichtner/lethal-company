@@ -40,6 +40,14 @@ public class ExplorerTests
     }
 
     [Fact]
+    public void GoodLoad_GoesAboardBeforeLookingFurther()
+    {
+        Assert.Equal(Deed.Explore, Explorer.Next(Facility(), new Self { Load = 30, FreeSlots = 3 }).Deed);
+        Assert.Equal(Deed.GoOut, Explorer.Next(Facility(), new Self { Load = 64, FreeSlots = 3 }).Deed);
+        Assert.Equal(Deed.Take, Explorer.Next(Facility(KnownTests.Piece(2, 4, 4)), new Self { Load = 64, FreeSlots = 3 }).Deed);
+    }
+
+    [Fact]
     public void PieceBesideAHoardingBug_IsLeft()
     {
         var bug = new Thing(5, Sort.Monster, "Hoarding bug", new Vector3(4, 0, 4), 25);
