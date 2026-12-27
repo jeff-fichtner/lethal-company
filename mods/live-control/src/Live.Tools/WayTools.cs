@@ -47,18 +47,23 @@ namespace Live.Tools
             };
         }
 
-        [LiveTool("links", "Where the walkable map goes on over a jump, a drop or a ladder: from, to, both ways or one, and how much higher the end is.")]
+        [LiveTool("person_way", "The way a person can take from one place (the player's when left out) to another: past the jumps up that only monsters make, and past ladders when both hands are full. Its length and corners.")]
+        public static object PersonWay(float[] to, float[]? from = null, bool? bothHands = null)
+        {
+            var a = Paths.Floor(from == null ? Here.Feet : new Vector3(from[0], from[1], from[2]));
+            var b = Paths.Floor(new Vector3(to[0], to[1], to[2]));
+            var way = a == null || b == null ? null : WalkableMap.Way(a.Value, b.Value, bothHands ?? Here.Me.twoHanded);
+            return new { leads = way != null, length = way == null ? 0 : Thinking.Way.Length(way.Select(Threats.Numbers).ToArray()), corners = way?.Select(c => string.Join(",", StateTools.Round(c))) };
+        }
+
+        [LiveTool("links", "The jumps, drops and ladders that join pieces of the walkable map, nearest first, each direction by itself: from, to, whether it is a ladder, and whether a person gets over it with a free hand and with both hands full.")]
         public static object Links(float within = 60)
         {
-            return Object.FindObjectsByType<OffMeshLink>(FindObjectsSortMode.None)
-                .Where(l => l.activated && l.startTransform != null && l.endTransform != null)
-                .Select(l => (kind: "OffMeshLink", l.name, from: l.startTransform.position, to: l.endTransform.position, both: l.biDirectional, l.area))
-                .Concat(Object.FindObjectsByType<Unity.AI.Navigation.NavMeshLink>(FindObjectsSortMode.None)
-                    .Select(l => (kind: "NavMeshLink", l.name, from: l.transform.TransformPoint(l.startPoint), to: l.transform.TransformPoint(l.endPoint), both: l.bidirectional, l.area)))
-                .Select(l => (link: l, far: Mathf.Min(Vector3.Distance(l.from, Here.Feet), Vector3.Distance(l.to, Here.Feet))))
+            return WalkableMap.All()
+                .Select(c => (link: c.crossing, c.kind, far: Mathf.Min(Vector3.Distance(WalkableMap.Of(c.crossing.From), Here.Feet), Vector3.Distance(WalkableMap.Of(c.crossing.To), Here.Feet))))
                 .Where(l => l.far < within)
                 .OrderBy(l => l.far)
-                .Select(l => new { l.link.kind, l.link.name, from = StateTools.Round(l.link.from), to = StateTools.Round(l.link.to), l.link.both, l.link.area, up = l.link.to.y - l.link.from.y });
+                .Select(l => new { from = StateTools.Round(WalkableMap.Of(l.link.From)), to = StateTools.Round(WalkableMap.Of(l.link.To)), l.kind, l.link.Ladder, freeHand = l.link.Passable(false), bothHands = l.link.Passable(true) });
         }
 
         [LiveTool("feel_around", "For each direction from the player: how far one can walk before a wall, and how deep the ground drops 1.5 m out.")]

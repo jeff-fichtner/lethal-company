@@ -15,6 +15,9 @@ namespace Live.Tools
         private const float ReadsEvery = 2f;
         private const string SmallSpace = "SmallSpace";
 
+        // The other kinds are ground too: the ship's floor is of the same kind as the ladder to it.
+        private static readonly string[] OnlyCrossings = { "Jump", "Climb" };
+
         private static readonly NavMeshPath Path = new NavMeshPath();
         private static List<(Crossing crossing, int kind)> _crossings = new List<(Crossing, int)>();
         private static float _read = float.NegativeInfinity;
@@ -28,22 +31,21 @@ namespace Live.Tools
             {
                 return null;
             }
-            var all = Crossings();
-            var closed = all.Where(c => !c.crossing.Passable(bothHands)).ToList();
-            var barred = closed.Select(c => c.crossing).ToList();
-            if (Thinking.Crossings.Leads(corners, barred))
+            var all = All();
+            var barred = all.Where(c => !c.crossing.Passable(bothHands)).Select(c => c.crossing).ToList();
+            if (Crossings.Leads(corners, barred))
             {
                 return corners.Select(Of).ToArray();
             }
-            // Without the kinds of crossing that are closed somewhere; the open ones among them are taken one by one.
-            var kinds = closed.Where(c => c.kind != 0).Aggregate(NavMesh.AllAreas, (mask, c) => mask & ~(1 << c.kind));
+            // Without the kinds that are crossings only; the open ones among them are taken one by one.
+            var kinds = OnlyCrossings.Select(NavMesh.GetAreaFromName).Where(k => k >= 0).Aggregate(NavMesh.AllAreas, (mask, kind) => mask & ~(1 << kind));
             var open = all.Where(c => c.crossing.Passable(bothHands) && (kinds & (1 << c.kind)) == 0).Select(c => c.crossing).ToList();
-            return Thinking.Crossings.Shortest(Of(start), Of(end), open, Walk)?.Select(Of).ToArray();
+            return Crossings.Shortest(Of(start), Of(end), open, Walk)?.Select(Of).ToArray();
 
             IReadOnlyList<Numbers>? Walk(Numbers from, Numbers to)
             {
                 var way = Calculate(Of(from), Of(to), kinds);
-                return way != null && Thinking.Crossings.Leads(way, barred) ? way : null;
+                return way != null && Crossings.Leads(way, barred) ? way : null;
             }
         }
 
@@ -62,7 +64,8 @@ namespace Live.Tools
             return arrives ? corners.Select(Of).ToArray() : null;
         }
 
-        private static List<(Crossing crossing, int kind)> Crossings()
+        /// <summary>Every direction of every crossing, and the kind of ground it counts as.</summary>
+        public static IReadOnlyList<(Crossing crossing, int kind)> All()
         {
             if (Time.realtimeSinceStartup < _read + ReadsEvery)
             {
@@ -109,7 +112,7 @@ namespace Live.Tools
             return new Numbers(v.x, v.y, v.z);
         }
 
-        private static Vector3 Of(Numbers v)
+        public static Vector3 Of(Numbers v)
         {
             return new Vector3(v.X, v.Y, v.Z);
         }

@@ -38,6 +38,9 @@ namespace Live.Tools
         private const float CornerReach = 0.45f;
         private const int ClimbTries = 3;
 
+        // Without coming a metre nearer in this time, the walk is given up.
+        private const float Patience = 25f;
+
         private static readonly FieldInfo DoorIsOpen = typeof(DoorLock).GetField("isDoorOpened", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new ToolException("The game has no isDoorOpened any more");
 
@@ -55,6 +58,10 @@ namespace Live.Tools
             var stuck = 0;
             var noWay = 0;
             var climbs = 0;
+            var nearest = float.PositiveInfinity;
+            var nearestAt = Time.time;
+            var ducked = -100f;
+            var duckUntil = -100f;
             while (true)
             {
                 if (!Here.Alive)
@@ -101,6 +108,17 @@ namespace Live.Tools
                         continue;
                     }
                     noWay = 0;
+                    if (route.Length < nearest - 1 || route.Length > nearest + 20)
+                    {
+                        nearest = route.Length;
+                        nearestAt = Time.time;
+                    }
+                    else if (Time.time > nearestAt + Patience)
+                    {
+                        Controls.Stand();
+                        end.Failed($"no nearer than {nearest:0} m for {Patience:0} s");
+                        yield break;
+                    }
                 }
                 while (corner < route.Corners.Length - 1 && Flat(me, route.Corners[corner]) < CornerReach && Mathf.Abs(me.y - route.Corners[corner].y) < 2f)
                 {
@@ -145,6 +163,11 @@ namespace Live.Tools
                 Controls.LookAhead();
                 Controls.WalkTowards(next);
                 Pace(Vector3.Distance(me, goal));
+                if (Time.time > ducked + 0.4f && Here.Me.isCrouching != (Time.time < duckUntil || LowAhead(me, next)))
+                {
+                    ducked = Time.time;
+                    Controls.Press(Key.LeftCtrl);
+                }
                 if (Time.time > checkedAt + 1f)
                 {
                     if (Vector3.Distance(Here.Feet, checkedPlace) < 0.5f)
@@ -159,6 +182,11 @@ namespace Live.Tools
                         if (stuck % 3 == 0)
                         {
                             yield return StepAside(next, stuck % 2 == 0);
+                        }
+                        else if (stuck % 3 == 2)
+                        {
+                            // Between pipes and beams the way can be too low without anything ahead to see.
+                            duckUntil = Time.time + 2.5f;
                         }
                         else
                         {
@@ -415,6 +443,23 @@ namespace Live.Tools
             {
                 Controls.Sprint = true;
             }
+        }
+
+        /// <summary>Whether one gets on only ducked: something hangs at the height of the head here or a step ahead.</summary>
+        private static bool LowAhead(Vector3 me, Vector3 next)
+        {
+            var ahead = next - me;
+            ahead.y = 0;
+            if (ahead.sqrMagnitude < 0.01f)
+            {
+                return Here.Me.isCrouching;
+            }
+            // Somebody ducked is looked at a little behind too, not to rise into what is just passed.
+            var from = Here.Me.isCrouching ? me - (ahead.normalized * 0.4f) : me;
+            var far = Here.Me.isCrouching ? 1.3f : 0.9f;
+            var standing = Physics.CapsuleCast(from + (Vector3.up * 0.8f), from + (Vector3.up * 2f), 0.35f, ahead, far, Here.Round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)
+                || Physics.CheckCapsule(from + (Vector3.up * 0.8f), from + (Vector3.up * 2f), 0.35f, Here.Round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            return standing && !Physics.CapsuleCast(me + (Vector3.up * 0.8f), me + (Vector3.up * 1.1f), 0.35f, ahead, 0.9f, Here.Round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
         }
 
         private static IEnumerator StepAside(Vector3 next, bool right)

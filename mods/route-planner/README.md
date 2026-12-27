@@ -17,6 +17,9 @@ what the quota still lacks, and the time to spare. `K` hides and shows both.
 - The errand stands until something happens to it: a piece taken by anyone, a door gone through, a door
   unlocked, the player going 15 m another way, or the day getting too short for it. The way to the next
   stop follows the player four times a second.
+- It leads only where a person gets through. The walkable map is made for the monsters, who jump up walls: the guide
+  takes a jump of up to 2 m, a drop of up to 15 m, and ladders, most of which the game closes to a player with a
+  two-handed piece.
 - It leads around mines, spikes and turrets where there is a way around, and over the mineshaft's
   elevator where no stairs lead. It takes no account of monsters.
 - Tools in the first four slots leave fewer hands for scrap. The slots that reserved-slot mods add are

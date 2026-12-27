@@ -11,7 +11,7 @@ player's stay as they are.
 | `events` | What happened since the last call, or as soon as something happens: landings, hours, items, health, deaths, monsters, scrap aboard, credits, quota |
 | `walk_to`, `go_through`, `grab`, `drop_all`, `hold_item`, `use_item`, `use`, `press`, `look_at`, `stop`, `terminal` | Play with the game's own keys, so its rules hold as for a person |
 | `get_value`, `set_value`, `call_function`, `find_members` | Reach anything in the game by name |
-| `screenshot`, `triggers`, `way`, `feel_around` | See, and find the way |
+| `screenshot`, `triggers`, `way`, `person_way`, `links`, `feel_around` | See, and find the way: the monsters' (`way`), and the one a person can take (`person_way`) |
 | `record`, `recorded` | Write down the ways a person walks |
 | `reload_tools` | Take a new build of the tools into the running game |
 
