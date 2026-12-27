@@ -57,14 +57,14 @@ A fair game from a new save until the crew is fired:
 ```bash
 pwsh start-bot-game.ps1
 node play/cli.mjs start_session '{"file":1}'
-node play/cli.mjs count_game
 node play/fair-season.mjs ../../out/runs/fired-1 1 counted
 ```
 
-`count_game` takes only a new game, and only while no tool was called that a person couldn't match. From then on such
-tools are refused, `reload_tools` too. This stands in `counted-game.json` beside the saves, so a restart keeps it: the
-same save, the same build of the mod, and each time the save is opened again is written down there. It ends when a person takes that
-file away with the game closed. The season's script runs on one commit from start to end.
+The script calls `count_game`, which takes only a save that wasn't there before, a build from a commit, and a game in which no
+tool was called that gives more than a player has. From then on such tools are refused, `reload_tools` too. This stands in
+`counted-game.json` beside the saves, so a restart keeps it: the run's name, the commit, the mods, the one save, each time that
+was opened again and what it held, and when the crew was fired. After that nothing plays on. Every call that does something
+stands in `counted-calls.txt`. To play without the lock again, take both files away with the game closed.
 
 A stop between two days: a file named `stop` in the run's folder. To go on, start the game and the session again and call
 the same script: it goes on from the last save in orbit and writes that down.

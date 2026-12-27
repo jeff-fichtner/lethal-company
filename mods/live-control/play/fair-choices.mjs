@@ -2,13 +2,13 @@
 
 // Best first.
 const MOONS = ["Assurance", "Experimentation", "Offense", "March"];
-// Rain makes quicksand.
-const FAIR = ["clear", "Foggy"];
+// Rain makes quicksand, and fog hides what comes.
+const FAIR = ["clear"];
 const LAMP = "pro flashlight";
 const LAMP_COSTS = 28;
 
-/** Picks the moon from the terminal's list: the best one with fair weather, another one than the last where it can. */
-export function moonsOn(screen, last) {
+/** Picks the moon from the terminal's list: the best one with fair weather. */
+export function moonsOn(screen) {
   const weather = {};
   for (const line of screen.split("\n")) {
     const found = line.match(/^\W*([A-Za-z]+)\b[^(]*(?:\((\w+)\))?/);
@@ -23,7 +23,7 @@ export function moonsOn(screen, last) {
   }
   const fair = known.filter((m) => FAIR.includes(weather[m]));
   const moon = fair[0] ?? known[0];
-  return { moon, weather: weather[moon], last };
+  return { moon, weather: weather[moon] };
 }
 
 /** Sells once what is aboard meets the quota at today's rate, and on the last day whatever there is. */

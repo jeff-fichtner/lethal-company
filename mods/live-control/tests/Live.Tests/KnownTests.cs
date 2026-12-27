@@ -87,6 +87,28 @@ public class KnownTests
         Assert.True(known.Find(7)!.Heard);
     }
 
+    [Theory]
+    [InlineData("Bunker Spider", 0)]
+    [InlineData("Jester", 2)]
+    public void HeardMonster_TellsWhatItDoes_ByItsMusicOnly(string name, int told)
+    {
+        var known = Room();
+        known.Hear(new Thing(7, Sort.Monster, name, new Vector3(10, 0, 1), 25) { Doing = 2 }, 20, Vector3.Zero, 0);
+        Assert.Equal(told, known.Find(7)!.Doing);
+    }
+
+    [Fact]
+    public void ThingBehindAShutDoor_StaysUnknown_AndTheDoorIsSeen()
+    {
+        var known = Room();
+        var door = new Thing(1, Sort.Door, "door", new Vector3(4, Tall, 0), 25);
+        var piece = new Thing(2, Sort.Scrap, "bolt", new Vector3(5, Tall, 0), 16);
+        // What stands between the eye and both is the door.
+        known.Look(new Sight(new Vector3(0, Tall, 0), Vector3.UnitX, 90), [door, piece], 0, Bright, (thing, _, _) => thing.Sort == Sort.Door);
+        Assert.NotNull(known.Find(1));
+        Assert.Null(known.Find(2));
+    }
+
     [Fact]
     public void WayAndExploring_StayOnSeenGround()
     {

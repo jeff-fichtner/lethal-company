@@ -42,6 +42,7 @@ export async function playDay({ moon, folder, aboard = 0.6, entrance = 0, fetch 
   await call("fair_day", { aboard, entrance, fetch, enough });
   let line = 0;
   let shots = 1;
+  let restarts = 0;
   let shotAt = Date.now();
   for (;;) {
     const now = await run(line);
@@ -50,6 +51,13 @@ export async function playDay({ moon, folder, aboard = 0.6, entrance = 0, fetch 
     if (Date.now() - shotAt > 45_000 && shots < 14 && now.alive) {
       shotAt = Date.now();
       await picture(folder, `${++shots}-${now.time.replace(":", "")}`);
+    }
+    if (now.broke && now.alive && now.phase === "landed" && !now.aboard && restarts < 3) {
+      // An error in the player's own code: it sets to work again from where it stands.
+      restarts++;
+      await call("fair_day", { aboard, entrance, enough });
+      line = 0;
+      continue;
     }
     if (!now.busy || now.phase === "orbit") {
       break;

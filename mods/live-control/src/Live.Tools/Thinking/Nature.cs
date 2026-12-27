@@ -93,5 +93,14 @@ namespace Live.Tools.Thinking
             var (answer, _, berth) = Of(thing.Name, thing.Doing);
             return berth > 0 ? new Danger(thing.Name, thing.Place, berth, answer == Response.StepAway ? 60 : 6, walks: true) : (Danger?)null;
         }
+
+        /// <summary>What a piece counts for: what a scan told, else what one expects.</summary>
+        public static int Worth(Thing piece)
+        {
+            return piece.Worth ?? Price(piece.Name) ?? Unscanned;
+        }
+
+        // What a piece nobody scanned is likely worth.
+        public const int Unscanned = 35;
     }
 }

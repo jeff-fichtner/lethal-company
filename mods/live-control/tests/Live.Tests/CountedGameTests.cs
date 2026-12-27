@@ -15,10 +15,10 @@ public sealed class CountedGameTests : IDisposable
     [Fact]
     public void OnceCounted_OnlyFairToolsAnswer()
     {
-        var game = Game();
+        var game = NewGame();
         Assert.Null(game.Refusal("look", fair: true));
 
-        game.Begin(1, notNew: null);
+        game.Begin(1, "run", notNew: null);
 
         Assert.Null(game.Refusal("look", fair: true));
         Assert.NotNull(game.Refusal("set_value", fair: false));
@@ -27,9 +27,9 @@ public sealed class CountedGameTests : IDisposable
     [Fact]
     public void TheCatalog_AsksTheCountedGame()
     {
-        var game = Game();
+        var game = NewGame();
         var catalog = ToolCatalog.From([typeof(Tools)]);
-        game.Begin(1, notNew: null);
+        game.Begin(1, "run", notNew: null);
 
         Assert.Equal("seen", catalog.Call("look", [], game));
         Assert.Throws<ToolException>(() => catalog.Call("cheat", [], game));
@@ -38,20 +38,20 @@ public sealed class CountedGameTests : IDisposable
     [Fact]
     public void AfterARestart_TheLockHolds()
     {
-        Game().Begin(2, notNew: null);
+        NewGame(2).Begin(2, "run", notNew: null);
 
         var again = Game();
 
         Assert.True(again.Locked);
         Assert.Equal(2, again.Save);
         Assert.NotNull(again.Refusal("set_value", fair: false));
-        Assert.Throws<ToolException>(() => again.Begin(2, notNew: null));
+        Assert.Throws<ToolException>(() => again.Begin(2, "run", notNew: null));
     }
 
     [Fact]
     public void OnAnotherBuild_NoToolAnswers()
     {
-        Game().Begin(1, notNew: null);
+        NewGame().Begin(1, "run", notNew: null);
 
         Assert.NotNull(Game("another").Refusal("look", fair: true));
     }
@@ -59,11 +59,11 @@ public sealed class CountedGameTests : IDisposable
     [Fact]
     public void AfterAnUnfairTool_NothingIsCounted()
     {
-        var game = Game();
+        var game = NewGame();
         game.Refusal("set_value", fair: false);
         game.Refusal("look", fair: true);
 
-        var refused = Assert.Throws<ToolException>(() => game.Begin(1, notNew: null));
+        var refused = Assert.Throws<ToolException>(() => game.Begin(1, "run", notNew: null));
 
         Assert.Contains("set_value", refused.Message);
         Assert.False(game.Locked);
@@ -73,21 +73,59 @@ public sealed class CountedGameTests : IDisposable
     [Fact]
     public void AGameUnderWay_IsNotCounted()
     {
-        Assert.Throws<ToolException>(() => Game().Begin(1, notNew: "2 days are played"));
+        Assert.Throws<ToolException>(() => NewGame().Begin(1, "run", notNew: "2 days are played"));
         Assert.False(Game().Locked);
     }
 
     [Fact]
     public void EachLoad_IsWrittenDown_AndOtherSavesStayShut()
     {
-        Game().Begin(1, notNew: null);
+        NewGame().Begin(1, "run", notNew: null);
         Game().Saved("a");
-        Game().Load(1, "a");
-        Game().Load(1, "b");
+        Game().Loaded("a");
+        Game().Loaded("b");
 
-        Assert.Throws<ToolException>(() => Game().Load(2, "a"));
+        Assert.Throws<ToolException>(() => Game().Open(2, isThere: true));
         var loads = JObject.Parse(File.ReadAllText(Path.Combine(_folder, CountedGame.FileName)))["loads"]!;
         Assert.Equal([true, false], loads.Select(l => (bool)l["asLastSaved"]!));
+    }
+
+    [Fact]
+    public void ASaveThatWasThere_IsNotCounted()
+    {
+        var game = Game();
+        game.Open(1, isThere: true);
+
+        Assert.Throws<ToolException>(() => game.Begin(1, "run", notNew: null));
+    }
+
+    [Fact]
+    public void ABuildWithChangesThatNoCommitHas_IsNotCounted()
+    {
+        Assert.Throws<ToolException>(() => NewGame(commit: "abc-changed").Begin(1, "run", notNew: null));
+    }
+
+    [Fact]
+    public void OnceTheCrewIsFired_NothingPlaysOn()
+    {
+        NewGame().Begin(1, "run", notNew: null);
+        Game().Fired();
+
+        Assert.NotNull(Game().Refusal("fair_day", fair: true));
+        Assert.Null(Game().Refusal("fair_run", fair: true));
+    }
+
+    [Fact]
+    public void WhatIsDone_IsWrittenDown_AndWhatOnlyShowsIsNot()
+    {
+        var game = NewGame();
+        game.Note("fair_day", "{}");
+        game.Begin(1, "run", notNew: null);
+        game.Note("fair_run", "{}");
+        game.Note("fair_ship", """{"act":"land"}""");
+
+        var calls = File.ReadAllLines(Path.Combine(_folder, CountedGame.CallsName));
+        Assert.EndsWith("""fair_ship {"act":"land"}""", Assert.Single(calls));
     }
 
     [Fact]
@@ -105,9 +143,16 @@ public sealed class CountedGameTests : IDisposable
         Assert.NotEqual(before, CountedGame.BuildOf(one));
     }
 
-    private CountedGame Game(string build = "this")
+    private CountedGame NewGame(int save = 1, string commit = "abc")
     {
-        return new CountedGame(_folder, build);
+        var game = Game(commit: commit);
+        game.Open(save, isThere: false);
+        return game;
+    }
+
+    private CountedGame Game(string build = "this", string commit = "abc")
+    {
+        return new CountedGame(_folder, build, commit, ["plugins/one.dll"]);
     }
 
     public static class Tools

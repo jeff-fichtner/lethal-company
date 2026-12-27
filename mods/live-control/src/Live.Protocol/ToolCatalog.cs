@@ -64,6 +64,7 @@ namespace Live.Protocol
             {
                 throw new ToolException(refusal);
             }
+            counted?.Note(name, arguments.ToString(Newtonsoft.Json.Formatting.None));
             return tool.Call(arguments);
         }
 

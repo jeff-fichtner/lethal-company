@@ -80,6 +80,13 @@ namespace Live.Tools.Fair
         private static int _health;
         private static float _checked;
         private static List<GrabbableObject> _carried = new List<GrabbableObject>();
+
+        // What each piece taken today counts for.
+        private static readonly Dictionary<int, int> Worths = new Dictionary<int, int>();
+
+        // A piece lying this far from where it was seen was moved, in metres.
+        private const float Stray = 1.5f;
+
         private static float _held;
         private static Vector3 _ground;
         private static string? _reason;
@@ -93,17 +100,65 @@ namespace Live.Tools.Fair
         /// <summary>When it means to be aboard, as a part of the day.</summary>
         public static float Aboard { get; private set; }
 
+        /// <summary>An error ended the last work before its end.</summary>
+        public static bool Broke { get; private set; }
+
+        /// <summary>Sets the player to a day's work or to selling; fails when it is at work already.</summary>
+        public static void Start(IEnumerator work)
+        {
+            if (Busy)
+            {
+                throw new Protocol.ToolException("The fair player is at work already");
+            }
+            Busy = true;
+            Broke = false;
+            Log.Clear();
+            Controls.Body.StartCoroutine(ToTheEnd(work));
+        }
+
+        /// <summary>Steps through the work and all it calls. Unity drops the whole chain at an error and tells nobody.</summary>
+        private static IEnumerator ToTheEnd(IEnumerator work)
+        {
+            var chain = new Stack<IEnumerator>();
+            chain.Push(work);
+            while (chain.Count > 0)
+            {
+                bool more;
+                try
+                {
+                    more = chain.Peek().MoveNext();
+                }
+                catch (Exception e)
+                {
+                    Broke = true;
+                    Tell($"an error ends the work: {e.Message}");
+                    Debug.LogError($"The fair player's work broke: {e}");
+                    break;
+                }
+                if (!more)
+                {
+                    chain.Pop();
+                }
+                else if (chain.Peek().Current is IEnumerator inner)
+                {
+                    chain.Push(inner);
+                }
+                else
+                {
+                    yield return chain.Peek().Current;
+                }
+            }
+            Moves.Quiet = false;
+            Controls.LetGo();
+            Eyes.End();
+            Busy = false;
+        }
+
         /// <summary>Rounds between the ship and the building until the day is over, then waits aboard.</summary>
         /// <param name="enough">What the day has to bring: once that is aboard, no risk is taken for more.</param>
         public static IEnumerator Day(float aboard, int entrance, bool fetch, int enough)
         {
-            if (Busy)
-            {
-                throw new Protocol.ToolException("A fair day is already on");
-            }
-            Busy = true;
             Aboard = aboard;
-            Log.Clear();
             _glances = 0;
             _alarms = 0;
             _still = new Standstill(Patience);
@@ -114,6 +169,7 @@ namespace Live.Tools.Fair
             _powerless = false;
             _gates.Clear();
             _carried.Clear();
+            Worths.Clear();
             _health = Here.Me.health;
             Eyes.Begin();
             if (Here.Me.isInsideFactory)
@@ -217,28 +273,15 @@ namespace Live.Tools.Fair
                 _watched = false;
             }
             Tell(Here.Me.isPlayerDead ? $"died: {Here.Me.causeOfDeath}, last stood at {_ground}, on the way to {_goal}, near {Near()}" : "the day's work is done");
-            Moves.Quiet = false;
-            Controls.LetGo();
-            Eyes.End();
-            Busy = false;
         }
 
         /// <summary>At the Company: sells what brings the credits wanted.</summary>
         public static IEnumerator Sell(int wanted)
         {
-            if (Busy)
-            {
-                throw new Protocol.ToolException("A fair day is already on");
-            }
-            Busy = true;
-            Log.Clear();
             _health = Here.Me.health;
             Eyes.Begin();
             yield return Errands.Sell(wanted, Tell);
             Tell(Here.Me.isPlayerDead ? $"died: {Here.Me.causeOfDeath}" : "the selling is done");
-            Controls.LetGo();
-            Eyes.End();
-            Busy = false;
         }
 
         private static float DayPerSecond => Here.Clock.globalTimeSpeedMultiplier * Here.Round.currentLevel.DaySpeedMultiplier / Here.Clock.totalTime;
@@ -321,13 +364,15 @@ namespace Live.Tools.Fair
             switch (act.Deed)
             {
                 case Deed.Take:
+                    var since = Time.time;
                     var piece = Eyes.Piece(act.Thing!.Id);
-                    if (piece != null)
+                    if (!Strayed())
                     {
-                        yield return Moves.Grab(piece, end, () => Interrupted(toShip));
+                        yield return Moves.Grab(piece!, end, () => Interrupted(toShip) ?? (Strayed() ? "it isn't where it was seen" : null));
                     }
                     if (end.Ok)
                     {
+                        Worths[piece!.GetInstanceID()] = Nature.Worth(act.Thing);
                         known.Forget(act.Thing.Id);
                         _still.Rest();
                         Tell($"took {piece!.itemProperties.itemName} ({piece.scrapValue})");
@@ -339,12 +384,35 @@ namespace Live.Tools.Fair
                         }
                         yield return Hands.Light(true);
                     }
+                    else if (_reason == null && Strayed())
+                    {
+                        // Something carried it off, which shows only from where it was seen.
+                        var spot = Paths.Floor(Eyes.Of(act.Thing.Place), 3);
+                        if (spot != null)
+                        {
+                            yield return Moves.WalkTo(spot.Value, 2, new Outcome(), () => Interrupted(toShip));
+                        }
+                        if (_reason == null)
+                        {
+                            yield return LookAround();
+                            if (known.Find(act.Thing.Id) is Thing still && still.At < since)
+                            {
+                                known.Forget(act.Thing.Id);
+                            }
+                            Tell($"the {act.Thing.Name} isn't where it was seen");
+                        }
+                    }
                     else if (_reason == null)
                     {
                         known.GiveUp(act.Thing.Id);
                         Tell($"left {act.Thing.Name}: {end.Why}");
                     }
                     break;
+
+                    bool Strayed()
+                    {
+                        return piece == null || known.Find(act.Thing!.Id) is not Thing seen || Vector3.Distance(piece.transform.position, Eyes.Of(seen.Place)) > Stray;
+                    }
                 case Deed.Explore:
                     var goal = Eyes.Of(act.Place!.Value);
                     // Seen into from afar, an opening needs no visit.
@@ -735,7 +803,7 @@ namespace Live.Tools.Fair
                 BothHands = me.twoHanded,
                 Weight = me.carryWeight,
                 Carried = Here.Carried.Count,
-                Load = Here.Carried.Where(i => i.itemProperties.isScrap).Sum(i => i.scrapValue),
+                Load = Here.Carried.Where(i => i.itemProperties.isScrap).Sum(i => Expected(i) ?? Nature.Unscanned),
                 DayPart = Here.DayPart,
                 DayPerMetre = DayPerMetre,
                 DoorToShip = toShip,
@@ -743,6 +811,12 @@ namespace Live.Tools.Fair
                 Aboard = Aboard,
                 Now = Time.time,
             };
+        }
+
+        /// <summary>What one took a carried piece for when it was picked up, or null.</summary>
+        private static int? Expected(GrabbableObject item)
+        {
+            return Worths.TryGetValue(item.GetInstanceID(), out var worth) ? worth : (int?)null;
         }
 
         /// <summary>The monsters noticed a moment ago, how far off and what they do.</summary>
@@ -771,7 +845,7 @@ namespace Live.Tools.Fair
                 var now = Here.Carried;
                 if (_carried.Count > now.Count + 1 || (_carried.Count > 0 && now.Count == 0))
                 {
-                    Eyes.Fell(_carried.Except(now));
+                    Eyes.Fell(_carried.Except(now), Expected);
                     Tell($"dropped {string.Join(", ", _carried.Except(now).Select(i => i.itemProperties.itemName))}");
                 }
                 _carried = now;

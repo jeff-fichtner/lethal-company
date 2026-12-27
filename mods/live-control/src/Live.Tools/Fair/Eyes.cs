@@ -34,6 +34,13 @@ namespace Live.Tools.Fair
         private const float Across = 85f;
         private const float HalfView = 40f;
 
+        // As far as one makes things out outside in fog or in the evening, and the part of the day from which it is one.
+        private const float InTheMurk = 25f;
+        private const float Dusk = 0.7f;
+
+        // The layer the game puts a monster's body on to hide it.
+        private const int HiddenLayer = 23;
+
         // The height at which a look goes on over the floor, and as deep as it is followed.
         private const float Chest = 1.4f;
 
@@ -463,7 +470,7 @@ namespace Live.Tools.Fair
             }
             foreach (var enemy in Here.Enemies)
             {
-                if (enemy.isOutside != inside)
+                if (enemy.isOutside != inside && Drawn(enemy))
                 {
                     yield return Monster(enemy);
                 }
@@ -529,15 +536,13 @@ namespace Live.Tools.Fair
         }
 
         /// <summary>What was in the hands a moment ago and lies on the floor now.</summary>
-        public static void Fell(IEnumerable<GrabbableObject> items)
+        /// <param name="worth">What a scan told of each, or null.</param>
+        public static void Fell(IEnumerable<GrabbableObject> items, Func<GrabbableObject, int?> worth)
         {
             foreach (var item in items.Where(i => i != null && Lies(i, Here.Me.isInsideFactory)))
             {
                 Known.Marked(Scrap(item), Time.time);
-                if (item.itemProperties.isScrap)
-                {
-                    Known.Scanned(item.GetInstanceID(), item.scrapValue);
-                }
+                Known.Scanned(item.GetInstanceID(), worth(item) ?? 0);
             }
         }
 
@@ -549,6 +554,18 @@ namespace Live.Tools.Fair
         private static Thing Exit(EntranceTeleport exit)
         {
             return new Thing(exit.entranceId + 1, Sort.Exit, $"exit {exit.entranceId}", Of(exit.entrancePoint.position + (Vector3.up * 0.5f)), 25);
+        }
+
+        /// <summary>Whether a monster is there for the eye: the Girl shows herself at times only, and an Earth Leviathan mostly lies in the ground.</summary>
+        private static bool Drawn(EnemyAI enemy)
+        {
+            if (enemy is SandWormAI worm && !worm.emerged && !worm.inEmergingState)
+            {
+                return false;
+            }
+            return enemy.skinnedMeshRenderers
+                .Concat<Renderer>(enemy.meshRenderers)
+                .Any(r => r != null && r.enabled && r.gameObject.activeInHierarchy && r.gameObject.layer != HiddenLayer);
         }
 
         private static Thing Monster(EnemyAI enemy)
@@ -635,7 +652,11 @@ namespace Live.Tools.Fair
             var me = Here.Me;
             var eye = me.gameplayCamera.transform;
             var torch = me.helmetLight != null && me.helmetLight.enabled || (me.currentlyHeldObjectServer is FlashlightItem light && light.isBeingUsed);
-            if (!me.isInsideFactory || (torch && Vector3.Distance(eye.position, at) < Torch && Vector3.Angle(eye.forward, at - eye.position) < 35))
+            if (!me.isInsideFactory)
+            {
+                return !Murky || Vector3.Distance(eye.position, at) < InTheMurk;
+            }
+            if ((torch && Vector3.Distance(eye.position, at) < Torch && Vector3.Angle(eye.forward, at - eye.position) < 35))
             {
                 return true;
             }
@@ -655,16 +676,44 @@ namespace Live.Tools.Fair
             return false;
         }
 
+        /// <summary>Outside: fog, an eclipse, or the evening.</summary>
+        private static bool Murky => Here.Round.currentLevel.currentWeather is LevelWeatherType.Foggy or LevelWeatherType.Eclipsed || Here.DayPart > Dusk;
+
         /// <summary>Whether nothing stands in the way, the thing looked at aside.</summary>
-        private static bool Clear(Numbers from, Numbers to)
+        private static bool Clear(Thing thing, Numbers from, Numbers to)
         {
             if (!Physics.Linecast(Of(from), Of(to), out var hit, Blocks, QueryTriggerInteraction.Ignore))
             {
                 return true;
             }
-            return Vector3.Distance(hit.point, Of(to)) < 1.2f
-                && (hit.collider.GetComponentInParent<DoorLock>() != null || hit.collider.GetComponentInParent<EntranceTeleport>() != null || hit.collider.GetComponentInParent<GrabbableObject>() != null || hit.collider.GetComponentInParent<EnemyAI>() != null
-                    || hit.collider.GetComponentInParent<TerminalAccessibleObject>() != null || hit.collider.GetComponentInParent<Turret>() != null || hit.collider.GetComponentInParent<Landmine>() != null);
+            return Vector3.Distance(hit.point, Of(to)) < 1.2f && IsPartOf(hit.collider, thing);
+        }
+
+        private static bool IsPartOf(Collider met, Thing thing)
+        {
+            switch (thing.Sort)
+            {
+                case Sort.Scrap:
+                    return Id(met.GetComponentInParent<GrabbableObject>());
+                case Sort.Monster:
+                    return Id(met.GetComponentInParent<EnemyAI>());
+                case Sort.Door:
+                    return Id(met.GetComponentInParent<DoorLock>());
+                case Sort.Gate:
+                    return Id(met.GetComponentInParent<TerminalAccessibleObject>());
+                case Sort.Exit:
+                    var exit = met.GetComponentInParent<EntranceTeleport>();
+                    return exit != null && exit.entranceId + 1 == thing.Id;
+                case Sort.Trap:
+                    return met.GetComponentInParent<Turret>() != null || met.GetComponentInParent<Landmine>() != null;
+                default:
+                    return false;
+            }
+
+            bool Id(Component? owner)
+            {
+                return owner != null && owner.GetInstanceID() == thing.Id;
+            }
         }
 
         public static Numbers Of(Vector3 v)

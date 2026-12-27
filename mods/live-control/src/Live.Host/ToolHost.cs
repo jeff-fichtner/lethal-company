@@ -27,6 +27,9 @@ namespace Live.Host
         /// <summary>The library the tools in use came from.</summary>
         public string? LoadedFile { get; private set; }
 
+        /// <summary>The commit the tools in use were built from, as publish.ps1 writes it into them.</summary>
+        public string Commit { get; private set; } = "none";
+
         public int Count => _tools?.Count ?? 0;
 
         /// <summary>Loads the newest build of the tools. When that fails, the ones in use stay.</summary>
@@ -50,6 +53,7 @@ namespace Live.Host
             _tools = tools;
             Loaded = assembly.GetName().Name;
             LoadedFile = file.FullName;
+            Commit = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "none";
             return new JObject { ["loaded"] = Loaded, ["tools"] = tools.Count };
         }
 

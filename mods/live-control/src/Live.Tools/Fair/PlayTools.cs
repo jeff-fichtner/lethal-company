@@ -6,8 +6,8 @@ namespace Live.Tools.Fair
     /// <summary>What stays open in a counted game: orders to the fair player, and what stands on a player's own screens.</summary>
     public static class PlayTools
     {
-        [LiveTool("count_game", "Makes this new game a counted one: only the fair tools answer, on this save and this build, also after a restart, until counted-game.json is taken out of the saves folder. The first tool to call after start_session.", Fair = true)]
-        public static object Count()
+        [LiveTool("count_game", "Makes this new game a counted one: only the fair tools answer, on this save and this build, also after a restart, until counted-game.json is taken out of the saves folder. The first tool to call after start_session on a save that isn't there yet.", Fair = true)]
+        public static object Count([Arg("The name of the run")] string run)
         {
             var round = Here.Round;
             var clock = Here.Clock;
@@ -21,7 +21,7 @@ namespace Live.Tools.Fair
                 : UnityEngine.Time.timeScale != 1 ? "the game's speed is changed"
                 : round.overrideRandomSeed ? "the seed is chosen"
                 : null;
-            CountedGame.Now!.Begin(GameNetworkManager.Instance.saveFileNum + 1, notNew);
+            CountedGame.Now!.Begin(GameNetworkManager.Instance.saveFileNum + 1, run, notNew);
             return new { counted = true, save = CountedGame.Now.Save };
         }
 
@@ -32,7 +32,7 @@ namespace Live.Tools.Fair
             {
                 throw new ToolException("The ship stands on no moon");
             }
-            Controls.Body.StartCoroutine(Player.Day(aboard, entrance, fetch, enough));
+            Player.Start(Player.Day(aboard, entrance, fetch, enough));
             return new { started = Player.Busy };
         }
 
@@ -43,7 +43,7 @@ namespace Live.Tools.Fair
             {
                 throw new ToolException("The ship doesn't stand at the Company");
             }
-            Controls.Body.StartCoroutine(Player.Sell(wanted));
+            Player.Start(Player.Sell(wanted));
             return new { started = Player.Busy };
         }
 
@@ -72,6 +72,7 @@ namespace Live.Tools.Fair
             return new
             {
                 busy = Player.Busy,
+                broke = Player.Broke,
                 phase = StateTools.Phase(round),
                 moon = round.currentLevel.PlanetName,
                 time = Here.ClockText(),

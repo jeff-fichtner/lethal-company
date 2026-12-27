@@ -117,9 +117,6 @@ namespace Live.Tools.Thinking
         // Metres worth walking for one more small piece with a good load in the hands.
         private const float Handy = 20;
 
-        // What a piece nobody scanned is likely worth.
-        private const int Unscanned = 35;
-
         // Danger on a way, counted as metres, from which on it isn't taken.
         private const float Deadly = 100;
 
@@ -245,7 +242,7 @@ namespace Live.Tools.Thinking
                 .Where(s => !UnderFire(known, s.foot) && back(s.foot))
                 .Select(s => (s.thing, s.foot, metres: ground.To(s.foot)))
                 .Where(s => InTime(s.foot, s.metres) && !Barred(ground, s.foot))
-                .Select(s => (s.thing, metres: s.metres ?? 0, score: (s.metres ?? 0) / MathF.Sqrt(Worth(s.thing))))
+                .Select(s => (s.thing, metres: s.metres ?? 0, score: (s.metres ?? 0) / MathF.Sqrt(Nature.Worth(s.thing))))
                 .OrderBy(s => s.score)
                 .ToList();
             var laden = self.Load >= FullLoad;
@@ -256,9 +253,9 @@ namespace Live.Tools.Thinking
             }
             // A piece for both hands ends the round, so it comes last: once the load is worth the way, the time is short, or nothing else is left.
             var (big, far, _) = pieces.FirstOrDefault(s => !laden || s.metres < Handy);
-            if (big != null && (laden || opening == null || self.Load + Worth(big) >= GoodLoad || self.FreeSlots <= Worthwhile || (left / 2) - far < Spare))
+            if (big != null && (laden || opening == null || self.Load + Nature.Worth(big) >= GoodLoad || self.FreeSlots <= Worthwhile || (left / 2) - far < Spare))
             {
-                return new Act(Deed.Take, $"worth {Worth(big)}, the last piece of the round", big);
+                return new Act(Deed.Take, $"worth {Nature.Worth(big)}, the last piece of the round", big);
             }
             if (laden && Out(known, self, $"a load worth {self.Load} goes aboard first") is Act aboard)
             {
@@ -297,11 +294,6 @@ namespace Live.Tools.Thinking
                 }
             }
             return piece;
-        }
-
-        private static int Worth(Thing piece)
-        {
-            return piece.Worth ?? Nature.Price(piece.Name) ?? Unscanned;
         }
 
         /// <summary>Why an errand to a place is off: something slow is about to stand in the way there or home.</summary>

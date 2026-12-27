@@ -24,7 +24,7 @@ const seedList = seeds.split(",").filter(Boolean).map(Number);
 for (let day = 1; day <= Number(days) && !fs.existsSync(path.join(folder, "stop")); day++) {
   // "choose" picks by the weather on the terminal, as in a season.
   const moon = moons === "choose"
-    ? moonsOn((await call("fair_ship", { act: "type", commands: "moons" })).screens[0].screen, "").moon
+    ? moonsOn((await call("fair_ship", { act: "type", commands: "moons" })).screens[0].screen).moon
     : moonList[(day - 1) % moonList.length];
   const seed = seedList[day - 1] ?? 1 + Math.floor(Math.random() * 99_999_998);
   const name = `${path.basename(folder)}-${day}`;

@@ -107,14 +107,22 @@ namespace Live.Tools.Thinking
         }
 
         /// <summary>Takes in what the eyes show of the things there are. The rest stays unknown.</summary>
-        /// <returns>What is noticed for the first time.</returns>
+        /// <param name="clear">Whether nothing stands between two places.</param>
         public List<Thing> Look(Sight sight, IEnumerable<Thing> there, float now, Func<Vector3, bool> lit, Func<Vector3, Vector3, bool> clear)
+        {
+            return Look(sight, there, now, lit, (_, from, to) => clear(from, to));
+        }
+
+        /// <summary>Takes in what the eyes show of the things there are. The rest stays unknown.</summary>
+        /// <param name="clear">Whether nothing but the thing itself stands between two places.</param>
+        /// <returns>What is noticed for the first time.</returns>
+        public List<Thing> Look(Sight sight, IEnumerable<Thing> there, float now, Func<Vector3, bool> lit, Func<Thing, Vector3, Vector3, bool> clear)
         {
             var fresh = new List<Thing>();
             var shown = new HashSet<int>();
             foreach (var thing in there)
             {
-                if (!sight.Shows(thing.Place, thing.Reach, lit, clear))
+                if (!sight.Shows(thing.Place, thing.Reach, lit, (from, to) => clear(thing, from, to)))
                 {
                     continue;
                 }
@@ -127,7 +135,7 @@ namespace Live.Tools.Thinking
             var middle = new Sight(sight.Eye, sight.Ahead, PlainView);
             foreach (var gone in _things.Values.Where(t => !shown.Contains(t.Id)).ToList())
             {
-                if (!middle.Shows(gone.Place, gone.Reach * 0.6f, lit, clear))
+                if (!middle.Shows(gone.Place, gone.Reach * 0.6f, lit, (from, to) => clear(gone, from, to)))
                 {
                     continue;
                 }
@@ -141,15 +149,20 @@ namespace Live.Tools.Thinking
             return fresh;
         }
 
-        /// <summary>Takes in a sound: what makes it, and about where.</summary>
+        /// <summary>Takes in a sound: what makes it, and about where. What it is doing shows to the eye only, the Jester's music aside.</summary>
         public bool Hear(Thing source, float loud, Vector3 ear, float now)
         {
-            if (Vector3.Distance(source.Place, ear) > loud || (_things.TryGetValue(source.Id, out var known) && !known.Heard && known.At > now - 1))
+            var known = Find(source.Id);
+            if (Vector3.Distance(source.Place, ear) > loud || (known != null && !known.Heard && known.At > now - 1))
             {
                 return false;
             }
             var rough = source.Copy();
             rough.Place = new Vector3(MathF.Round(source.Place.X / Rough) * Rough, source.Place.Y, MathF.Round(source.Place.Z / Rough) * Rough);
+            if (source.Name != "Jester")
+            {
+                rough.Doing = known?.Doing ?? 0;
+            }
             return Take(rough, now, heard: true);
         }
 
