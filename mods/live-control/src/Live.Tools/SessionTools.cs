@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using Live.Protocol;
 using Live.Tools.Thinking;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace Live.Tools
 {
     public static class SessionTools
     {
-        [LiveTool("start_session", "From the launch screen or the main menu: hosts a game on this machine only, without Steam, on one of the bot's own three save files.")]
+        [LiveTool("start_session", "From the launch screen or the main menu: hosts a game on this machine only, without Steam, on one of the bot's own three save files.", Fair = true)]
         public static IEnumerator StartSession([Arg("Save file 1, 2 or 3")] int file = 1)
         {
             if (file < 1 || file > 3)
@@ -22,6 +23,7 @@ namespace Live.Tools
             {
                 throw new ToolException("A game is already running");
             }
+            CountedGame.Now!.Open(file, File.Exists(new ES3Settings($"LCSaveFile{file}").FullPath));
             var launch = Object.FindObjectOfType<PreInitSceneScript>();
             if (launch != null)
             {
@@ -71,10 +73,20 @@ namespace Live.Tools
             // game would wait for it at every frame.
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60;
-            yield return new Answer(StateTools.Now());
+            CountedGame.Now.Loaded(Holds());
+            // The whole state holds the seed, which no player sees; a counted game tells how it stands with fair_run.
+            yield return new Answer(CountedGame.Now.Locked ? new { hosted = file } : StateTools.Now());
         }
 
-        [LiveTool("save_game", "Saves the run now, as the game itself does it, into the file it was started from. In orbit only, as the game saves nowhere else.")]
+        /// <summary>What tells one state of the run from another.</summary>
+        internal static string Holds()
+        {
+            var clock = Here.Clock;
+            var credits = Object.FindObjectOfType<Terminal>().groupCredits;
+            return $"{Here.Round.gameStats.daysSpent} days, {clock.quotaFulfilled} of {clock.profitQuota} sold, {clock.timesFulfilledQuota} quotas met, {clock.daysUntilDeadline} days left, {credits} credits, {Here.Stored.Count} pieces worth {Here.Stored.Sum(i => i.scrapValue)} aboard";
+        }
+
+        [LiveTool("save_game", "Saves the run now, as the game itself does it, into the file it was started from. In orbit only, as the game saves nowhere else.", Fair = true)]
         public static object SaveGame()
         {
             var round = Here.Round;
@@ -108,6 +120,7 @@ namespace Live.Tools
             {
                 throw new ToolException($"The save failed: {(written ? $"it holds {saved} credits, the game {credits}" : "the file wasn't written")}. The game's log says why.");
             }
+            CountedGame.Now!.Saved(Holds());
             return new { file = manager.currentSaveFileName, credits, quota = Here.Clock.profitQuota, daysLeft = Here.Clock.daysUntilDeadline, moon = round.currentLevel.PlanetName };
 
             void Hear(string text, string stack, LogType kind)

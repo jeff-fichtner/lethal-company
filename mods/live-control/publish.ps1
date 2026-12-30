@@ -23,9 +23,16 @@ if (-not (Test-Path $config))
 
 # Each build of the tools has its own name: the game's runtime gives back the library it has when a name comes twice.
 $build = Get-Date -Format 'yyyyMMddHHmmss'
-dotnet build src/Live.Host -c Release --nologo -v q
+# The commit stands in the build, so that a counted game can tell what it ran on.
+$commit = git rev-parse HEAD
+if (git status --porcelain -- .)
+{
+    $commit += '-changed'
+}
+$stamp = "-p:InformationalVersion=$commit", '-p:IncludeSourceRevisionInInformationalVersion=false'
+dotnet build src/Live.Host -c Release --nologo -v q @stamp
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet build src/Live.Tools -c Release --nologo -v q -p:ToolsBuild=$build
+dotnet build src/Live.Tools -c Release --nologo -v q -p:ToolsBuild=$build @stamp
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $plugin = Join-Path $loader 'plugins/live-control'

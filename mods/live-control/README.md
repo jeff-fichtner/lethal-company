@@ -7,6 +7,9 @@ player's stay as they are.
 | Tools | Do |
 |---|---|
 | `start_session`, `save_game` | Host a game without Steam on one of the bot's saves; save the run as the game does, which is in orbit only |
+| `practice_missed` | After a fair practice day: each piece left in the building, whether the player knew it, and where the way to it leaves the ground it saw. `play/fair-practice.mjs` plays such days in a row, one line each |
+| `fair_ship`, `fair_day`, `fair_sell`, `fair_run`, `fair_known` | A player of its own (`src/Live.Tools/Fair`) that knows only what it has seen, scanned or heard: work the ship, work a day, sell, and tell how it goes |
+| `count_game` | Makes a new game a counted one (below) |
 | `game_state`, `surroundings`, `ship`, `where` | Read the run, the moon, the ship as a save would hold it, the room |
 | `events` | What happened since the last call, or as soon as something happens: landings, hours, items, health, deaths, monsters, scrap aboard, credits, quota |
 | `walk_to`, `go_through`, `grab`, `drop_all`, `hold_item`, `use_item`, `use`, `press`, `look_at`, `stop`, `terminal` | Play with the game's own keys, so its rules hold as for a person |
@@ -47,6 +50,24 @@ After an update of the game: read what it sends out, as `closed-game.ps1` says, 
 ```bash
 pwsh -Command '. ../../read-env.ps1; ./closed-game.ps1 -Install (Get-Setting LC_INSTALL) -Bot (Get-Setting LC_BOT_GAME) -Accept'
 ```
+
+## A counted game
+A fair game from a new save until the crew is fired:
+
+```bash
+pwsh start-bot-game.ps1
+node play/cli.mjs start_session '{"file":1}'
+node play/fair-season.mjs ../../out/runs/fired-1 1 counted
+```
+
+The script calls `count_game`, which takes only a save that wasn't there before, a build from a commit, and a game in which no
+tool was called that gives more than a player has. From then on such tools are refused, `reload_tools` too. This stands in
+`counted-game.json` beside the saves, so a restart keeps it: the run's name, the commit, the mods, the one save, each time that
+was opened again and what it held, and when the crew was fired. After that nothing plays on. Every call that does something
+stands in `counted-calls.txt`. To play without the lock again, take both files away with the game closed.
+
+A stop between two days: a file named `stop` in the run's folder. To go on, start the game and the session again and call
+the same script: it goes on from the last save in orbit and writes that down.
 
 ## Parts
 | Part | What it does |

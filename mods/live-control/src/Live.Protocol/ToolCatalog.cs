@@ -52,12 +52,19 @@ namespace Live.Protocol
         }
 
         /// <summary>Calls a tool; what it returns is the method's own return value.</summary>
-        public object? Call(string name, JObject arguments)
+        /// <param name="counted">Says whether the tool may be called now; without it, every one may.</param>
+        public object? Call(string name, JObject arguments, CountedGame? counted = null)
         {
             if (!_tools.TryGetValue(name, out var tool))
             {
                 throw new ToolException($"There is no tool named {name}. The tools are: {string.Join(", ", _tools.Keys)}");
             }
+            var refusal = counted?.Refusal(name, tool.Fair);
+            if (refusal != null)
+            {
+                throw new ToolException(refusal);
+            }
+            counted?.Note(name, arguments.ToString(Newtonsoft.Json.Formatting.None));
             return tool.Call(arguments);
         }
 
@@ -111,6 +118,8 @@ namespace Live.Protocol
                     },
                 };
             }
+
+            public bool Fair => _about.Fair;
 
             public object? Call(JObject arguments)
             {

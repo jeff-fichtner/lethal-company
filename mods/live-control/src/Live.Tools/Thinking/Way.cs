@@ -8,8 +8,10 @@ namespace Live.Tools.Thinking
     /// <summary>A place to keep away from: a circle on the floor, on one storey.</summary>
     public readonly struct Danger
     {
-        public Danger(string name, Vector3 center, float radius, float weight = 1f)
+        public Danger(string name, Vector3 center, float radius, float weight = 1f, bool walks = false, Func<Vector3, bool>? covers = null)
         {
+            Walks = walks;
+            Covers = covers;
             Name = name;
             Center = center;
             Radius = radius;
@@ -21,6 +23,12 @@ namespace Live.Tools.Thinking
         public Vector3 Center { get; }
 
         public float Radius { get; }
+
+        /// <summary>For what shoots: the places in its line of fire. All of them are as bad as the next.</summary>
+        public Func<Vector3, bool>? Covers { get; }
+
+        /// <summary>It comes over the ground: walls and floors between keep it off.</summary>
+        public bool Walks { get; }
 
         /// <summary>How bad a metre inside it is, next to a metre walked elsewhere.</summary>
         public float Weight { get; }

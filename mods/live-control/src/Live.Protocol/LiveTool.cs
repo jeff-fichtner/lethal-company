@@ -20,6 +20,9 @@ namespace Live.Protocol
         public string Name { get; }
 
         public string Description { get; }
+
+        /// <summary>Gives nothing a player couldn't do or know, so it stays open in a counted game.</summary>
+        public bool Fair { get; set; }
     }
 
     /// <summary>Describes one argument of a tool.</summary>

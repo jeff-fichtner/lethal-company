@@ -18,6 +18,12 @@ namespace Live.Tools
         private const float TurnSpeed = 420f;
         private const int PressFrames = 4;
 
+        // Seconds for the eyes to go twice from side to side and once behind.
+        private const float AboutEvery = 6.4f;
+        private const float Behind = 0.9f;
+        private const float AsideMost = 70f;
+        private const float FloorAhead = 10f;
+
         private static readonly FieldInfo CameraUp = typeof(PlayerControllerB).GetField("cameraUp", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new ToolException("The game has no cameraUp any more");
 
@@ -25,10 +31,12 @@ namespace Live.Tools
         private static readonly HashSet<Key> Held = new HashSet<Key>();
         private static Vector3? _walk;
         private static Vector3? _look;
+        private static int _about = -9;
         private static Body? _body;
         private static int _scroll;
         private static int _click;
         private static bool _button;
+        private static int _scan;
         private static bool _sent;
 
         public static bool Sprint { get; set; }
@@ -87,6 +95,19 @@ namespace Live.Tools
             _look = null;
         }
 
+        /// <summary>For this frame of a walk: the eyes go from side to side, and now and then behind, while the feet go on.</summary>
+        public static void LookAbout()
+        {
+            _about = Time.frameCount;
+        }
+
+        /// <summary>Where the eyes are in their round, in degrees from straight ahead.</summary>
+        private static float Aside()
+        {
+            var part = Time.time % AboutEvery;
+            return part > AboutEvery - Behind ? 180f : Mathf.Sin(part / (AboutEvery - Behind) * Mathf.PI * 4) * AsideMost;
+        }
+
         public static void Press(Key key)
         {
             Pressed[key] = PressFrames;
@@ -102,6 +123,12 @@ namespace Live.Tools
             {
                 Held.Remove(key);
             }
+        }
+
+        /// <summary>Presses the right mouse button: the game's own scan.</summary>
+        public static void Scan()
+        {
+            _scan = PressFrames;
         }
 
         /// <summary>Turns the mouse wheel one step, to the next item slot.</summary>
@@ -126,6 +153,7 @@ namespace Live.Tools
             Held.Clear();
             _scroll = 0;
             _click = 0;
+            _scan = 0;
             _button = false;
             _look = null;
             Stand();
@@ -148,7 +176,7 @@ namespace Live.Tools
                 return;
             }
             // Only while the bot has something to do: otherwise the keyboard and mouse are the person's.
-            var busy = _walk != null || _look != null || Held.Count > 0 || Pressed.Count > 0 || _scroll > 0 || _click > 0 || _button;
+            var busy = _walk != null || _look != null || Held.Count > 0 || Pressed.Count > 0 || _scroll > 0 || _click > 0 || _scan > 0 || _button;
             if (busy || _sent)
             {
                 InputSystem.settings.backgroundBehavior = busy
@@ -189,6 +217,10 @@ namespace Live.Tools
                 return;
             }
             var wanted = Quaternion.LookRotation(towards).eulerAngles;
+            if (_look == null && Time.frameCount - _about <= 2)
+            {
+                wanted = new Vector3(FloorAhead, wanted.y + Aside(), 0);
+            }
             var step = TurnSpeed * Time.deltaTime;
             var pitch = Mathf.Clamp(Mathf.DeltaAngle(0, wanted.x), -80f, 60f);
             CameraUp.SetValue(me, Mathf.MoveTowards((float)CameraUp.GetValue(me), pitch, step));
@@ -252,6 +284,11 @@ namespace Live.Tools
                 _click = Mathf.Max(0, _click - 1);
                 state = state.WithButton(MouseButton.Left);
             }
+            if (_scan > 0)
+            {
+                _scan--;
+                state = state.WithButton(MouseButton.Right);
+            }
             InputSystem.QueueStateEvent(mouse, state);
         }
 
@@ -272,6 +309,8 @@ namespace Live.Tools
             Controls.Tick();
             RecordTools.Tick();
             EventTools.Tick();
+            Fair.Eyes.Tick();
+            Fair.Player.Tick();
         }
     }
 }

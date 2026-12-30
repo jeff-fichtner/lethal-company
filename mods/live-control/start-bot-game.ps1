@@ -35,6 +35,10 @@ if ($Check)
 {
     exit 0
 }
+if ($Show -and (Test-Path (Join-Path $bot 'saves/counted-game.json')))
+{
+    throw 'A counted game is under way: nobody else plays in it. Take counted-game.json out of the saves folder first'
+}
 $free = Get-FreeGigabytes
 if ($free -lt $gameTakes + $staysFree)
 {

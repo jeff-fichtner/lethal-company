@@ -78,8 +78,14 @@ namespace Live.Tools
             }
             foreach (var spikes in Object.FindObjectsByType<SpikeRoofTrap>(FindObjectsSortMode.None))
             {
-                yield return ("spikes", spikes.spikeTrapAnimator.transform.position);
+                yield return ("spikes", Under(spikes.transform.position));
             }
+        }
+
+        /// <summary>The floor under a spike trap's plate, which hangs below the ceiling and comes down on it.</summary>
+        private static Vector3 Under(Vector3 plate)
+        {
+            return Physics.Raycast(plate + (Vector3.down * 0.5f), Vector3.down, out var floor, 9f, LayerMask.GetMask("Room"), QueryTriggerInteraction.Ignore) ? floor.point : plate + (Vector3.down * 4.4f);
         }
 
         internal static string Phase(StartOfRound round)
