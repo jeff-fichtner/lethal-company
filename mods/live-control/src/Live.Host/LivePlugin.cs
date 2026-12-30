@@ -24,9 +24,19 @@ namespace Live.Host
 
         private void Awake()
         {
-            var folder = Path.GetDirectoryName(Info.Location)!;
-            _settings = LiveSettings.Load(folder);
-            SavesFolder.Use(_settings.SavesFolder);
+            try
+            {
+                Background.Start();
+                NothingOut.Close();
+                _settings = LiveSettings.Load(Path.GetDirectoryName(Info.Location)!);
+                SavesFolder.Use(_settings.SavesFolder);
+            }
+            catch (Exception e)
+            {
+                Logger.LogFatal($"The game is closed, as it could send something out, play on the player's saves or take the keyboard: {e}");
+                System.Diagnostics.Process.GetCurrentProcess().Kill();
+                return;
+            }
             Logger.LogInfo($"Saves: {_settings.SavesFolder}");
             // The tools answer while another window is in front.
             Application.runInBackground = true;
@@ -41,7 +51,7 @@ namespace Live.Host
                 // The server still starts, so that reload_tools can load a repaired build.
                 Logger.LogError($"The tools didn't load: {e}");
             }
-            var endpoint = new McpEndpoint("lethal-company-live", Info.Metadata.Version.ToString(), Instructions, _tools.List, Call);
+            var endpoint = new McpEndpoint("lethal-ai", Info.Metadata.Version.ToString(), Instructions, _tools.List, Call);
             _server = new HttpServer(_settings.Port, _settings.Token, endpoint, Health, Logger);
             _server.Start();
             Logger.LogInfo($"Listening on http://127.0.0.1:{_settings.Port}/mcp");
@@ -50,6 +60,11 @@ namespace Live.Host
         private void Update()
         {
             _game?.Drain();
+        }
+
+        private void LateUpdate()
+        {
+            Background.Mute();
         }
 
         private void OnDestroy()
@@ -70,6 +85,11 @@ namespace Live.Host
                 ["game"] = "Lethal Company",
                 ["tools"] = _tools!.Count,
                 ["loaded"] = _tools.Loaded,
+                ["nothingOut"] = true,
+                ["refused"] = NothingOut.Refused,
+                ["background"] = Background.On,
+                ["keptBehind"] = Background.Refused,
+                ["gaveKeyboardBack"] = Background.GaveBack,
             }.ToString(Newtonsoft.Json.Formatting.None);
         }
     }

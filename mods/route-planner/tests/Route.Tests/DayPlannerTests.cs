@@ -144,6 +144,30 @@ public class DayPlannerTests
     }
 
     [Fact]
+    public void ATwoHandedPiece_IsTheLastOfItsLoad()
+    {
+        // The two-handed one lies nearer the door.
+        var floor = new Floor().Door(0, 0, 100).Scrap(50, 5, 0, bothHands: true).Scrap(50, 40, 0);
+
+        var plan = floor.Plan(floor.AtShip(1000));
+
+        Assert.Equal([1, 0], Assert.Single(plan.Trips).Pieces);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void WithATwoHandedPieceInHand_OnlyWhoSwapsItTakesASmallOneToo(bool swaps, int taken)
+    {
+        var floor = new Floor().Door(0, 0, 10).Scrap(50, 5, 0);
+        floor.Pace.SwapsBothHanded = swaps;
+
+        var plan = floor.Plan(floor.InsideAt(4, 0, 1000, free: 3, carrying: true, bothHands: true));
+
+        Assert.Equal(taken, plan.Trips[0].Pieces.Count);
+    }
+
+    [Fact]
     public void FullHands_GoHomeBeforeTheNextLoad()
     {
         var floor = new Floor().Door(0, 0, 10).Scrap(50, 5, 0);
@@ -175,8 +199,10 @@ public class DayPlannerTests
         Assert.Equal(1, Assert.Single(plan.Trips).Door);
     }
 
-    [Fact]
-    public void SmallFloors_ComeWithinAFewPercentOfTheBestPossible()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SmallFloors_ComeWithinAFewPercentOfTheBestPossible(bool swaps)
     {
         var random = new Random(7);
         var planned = 0;
@@ -184,6 +210,7 @@ public class DayPlannerTests
         for (var round = 0; round < 40; round++)
         {
             var floor = new Floor().Door(0, 0, 30).Door(random.Next(40, 120), random.Next(0, 80), random.Next(30, 120));
+            floor.Pace.SwapsBothHanded = swaps;
             for (var i = 0; i < 6; i++)
             {
                 floor.Scrap(random.Next(5, 90), random.Next(0, 120), random.Next(0, 80), random.Next(0, 4) * 0.1f, random.Next(4) == 0);
@@ -234,7 +261,7 @@ public class DayPlannerTests
                 {
                     continue;
                 }
-                if (free > 0 && !(both && piece.BothHands))
+                if (free > 0 && !(both && (piece.BothHands || !pace.SwapsBothHanded)))
                 {
                     var walk = at >= 0 ? map.Between[at, i] * (1 + weight) : In(i);
                     Try(i, walk, free - 1, both || piece.BothHands, weight + piece.Weight);

@@ -25,7 +25,7 @@ namespace Live.Tools
                 daysPlayed = round.gameStats.daysSpent,
                 moon = round.currentLevel.PlanetName,
                 weather = round.currentLevel.currentWeather.ToString(),
-                phase = round.inShipPhase ? "orbit" : round.shipIsLeaving ? "leaving" : round.shipHasLanded ? "landed" : "landing",
+                phase = Phase(round),
                 time = Here.ClockText(),
                 dayPart = clock.normalizedTimeOfDay,
                 player = new
@@ -80,6 +80,11 @@ namespace Live.Tools
             {
                 yield return ("spikes", spikes.spikeTrapAnimator.transform.position);
             }
+        }
+
+        internal static string Phase(StartOfRound round)
+        {
+            return round.inShipPhase ? "orbit" : round.shipIsLeaving ? "leaving" : round.shipHasLanded ? "landed" : "landing";
         }
 
         internal static float[] Round(Vector3 v)

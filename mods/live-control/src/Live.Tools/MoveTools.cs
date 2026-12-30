@@ -68,7 +68,7 @@ namespace Live.Tools
                 .Select(t => (trigger: t, far: Vector3.Distance(t.transform.position, Here.Feet)))
                 .Where(t => t.far < within)
                 .OrderBy(t => t.far)
-                .Select(t => new { t.trigger.name, tip = t.trigger.hoverTip, t.far, at = StateTools.Round(t.trigger.transform.position), t.trigger.interactable, hold = t.trigger.holdInteraction ? t.trigger.timeToHold : 0 });
+                .Select(t => new { t.trigger.name, tip = t.trigger.hoverTip, t.far, at = StateTools.Round(t.trigger.transform.position), t.trigger.interactable, hold = t.trigger.holdInteraction ? t.trigger.timeToHold : 0, ladder = t.trigger.isLadder, withBothHandsFull = WalkableMap.WithBothHandsFull(t.trigger) });
         }
 
         [LiveTool("drop_all", "Puts down everything the player carries, one by one.")]

@@ -4,8 +4,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Live.Protocol;
+using Live.Tools.Thinking;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using Object = UnityEngine.Object;
 
 namespace Live.Tools
@@ -34,8 +36,11 @@ namespace Live.Tools
     internal static class Moves
     {
         private const float CornerReach = 0.45f;
-        private const float HarmlessDrop = 5.5f;
+        private const string Seen = "in sight and in reach";
         private const int ClimbTries = 3;
+
+        // Without coming a metre nearer in this time, the walk is given up.
+        private const float Patience = 25f;
 
         private static readonly FieldInfo DoorIsOpen = typeof(DoorLock).GetField("isDoorOpened", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new ToolException("The game has no isDoorOpened any more");
@@ -54,6 +59,11 @@ namespace Live.Tools
             var stuck = 0;
             var noWay = 0;
             var climbs = 0;
+            var nearest = float.PositiveInfinity;
+            var nearestAt = Time.time;
+            var ducked = -100f;
+            var duckUntil = -100f;
+            var leapt = -100f;
             while (true)
             {
                 if (!Here.Alive)
@@ -76,6 +86,13 @@ namespace Live.Tools
                     end.Done();
                     yield break;
                 }
+                if (Here.Me.isClimbingLadder && Here.Me.currentTriggerInAnimationWith != null)
+                {
+                    // An order that ended halfway left the player on it.
+                    yield return Climb(Here.Me.currentTriggerInAnimationWith, up: goal.y > me.y);
+                    planned = -100;
+                    continue;
+                }
                 if (route == null || Time.time > planned + 1.5f)
                 {
                     planned = Time.time;
@@ -89,10 +106,23 @@ namespace Live.Tools
                             end.Failed("no way there");
                             yield break;
                         }
+                        // A door may have been unlocked just now.
+                        WalkableMap.Forget();
                         yield return new WaitForSeconds(0.5f);
                         continue;
                     }
                     noWay = 0;
+                    if (route.Length < nearest - 1 || route.Length > nearest + 20)
+                    {
+                        nearest = route.Length;
+                        nearestAt = Time.time;
+                    }
+                    else if (Time.time > nearestAt + Patience)
+                    {
+                        Controls.Stand();
+                        end.Failed($"no nearer than {nearest:0} m for {Patience:0} s");
+                        yield break;
+                    }
                 }
                 while (corner < route.Corners.Length - 1 && Flat(me, route.Corners[corner]) < CornerReach && Mathf.Abs(me.y - route.Corners[corner].y) < 2f)
                 {
@@ -109,7 +139,7 @@ namespace Live.Tools
                 var door = DoorAhead(me, next);
                 if (door != null)
                 {
-                    yield return OpenDoor(door);
+                    yield return Work(door);
                     checkedAt = Time.time;
                     checkedPlace = Here.Feet;
                     planned = -100;
@@ -124,7 +154,14 @@ namespace Live.Tools
                         end.Failed($"couldn't climb the ladder at {string.Join(", ", StateTools.Round(ladder.transform.position))}");
                         yield break;
                     }
-                    yield return Climb(ladder, up: next.y > me.y);
+                    if (Here.Me.twoHanded && !WalkableMap.WithBothHandsFull(ladder))
+                    {
+                        yield return JumpUp(next);
+                    }
+                    else
+                    {
+                        yield return Climb(ladder, up: next.y > me.y);
+                    }
                     if (Mathf.Abs(Here.Feet.y - me.y) > 1f)
                     {
                         climbs = 0;
@@ -134,27 +171,67 @@ namespace Live.Tools
                     planned = -100;
                     continue;
                 }
+                if (GapAhead(me, next))
+                {
+                    yield return Jump();
+                }
+                else if (Time.time > leapt + 3 && WalkableMap.All().Any(c => c.crossing.Barrier > 0.5f && !c.crossing.Ladder && c.crossing.Joins(Threats.Numbers(me), Threats.Numbers(next))))
+                {
+                    // Over a rail or onto a ledge, with the run up to it: close to the wall the jump falls short.
+                    leapt = Time.time;
+                    yield return JumpUp(next);
+                    checkedAt = Time.time;
+                    checkedPlace = Here.Feet;
+                    planned = -100;
+                    continue;
+                }
                 Controls.LookAhead();
                 Controls.WalkTowards(next);
                 Pace(Vector3.Distance(me, goal));
+                var low = Time.time < duckUntil || LowAhead(me, next);
+                if (low)
+                {
+                    // The game lets nobody duck who sprints.
+                    Controls.Sprint = false;
+                }
+                if (Time.time > ducked + 0.4f && Here.Me.isCrouching != low && !Here.Me.isSprinting)
+                {
+                    ducked = Time.time;
+                    Controls.Press(Key.LeftCtrl);
+                }
                 if (Time.time > checkedAt + 1f)
                 {
                     if (Vector3.Distance(Here.Feet, checkedPlace) < 0.5f)
                     {
                         stuck++;
+                        var leaf = DoorAhead(me, next, open: true);
+                        // A jump from below a walkway lands on it, so where the way doesn't lead up, ducking comes first.
+                        var duck = stuck % 3 == (next.y > me.y + 0.3f ? 2 : 1);
                         if (stuck > 9)
                         {
                             Controls.Stand();
                             end.Failed($"stuck at {StateTools.Round(Here.Feet)[0]}, {StateTools.Round(Here.Feet)[1]}, {StateTools.Round(Here.Feet)[2]}");
                             yield break;
                         }
-                        if (stuck % 3 == 0)
+                        if (stuck % 3 == 2 && leaf != null)
+                        {
+                            // In a narrow tunnel an open door can stand across the way.
+                            yield return Work(leaf);
+                        }
+                        else if (stuck % 3 == 0)
                         {
                             yield return StepAside(next, stuck % 2 == 0);
                         }
+                        else if (duck)
+                        {
+                            // Between pipes and beams the way can be too low without anything ahead to see.
+                            duckUntil = Time.time + 2.5f;
+                        }
                         else
                         {
-                            Controls.Press(Key.Space);
+                            // Straight up it comes down where it was.
+                            yield return JumpUp(next);
+                            ducked = Time.time;
                         }
                         planned = -100;
                     }
@@ -249,15 +326,29 @@ namespace Live.Tools
         /// <summary>Walks to an item and picks it up.</summary>
         public static IEnumerator Grab(GrabbableObject item, Outcome end, Func<string?>? stop = null)
         {
+            if (!GameNetworkManager.Instance.gameHasStarted && !item.itemProperties.canBeGrabbedBeforeGameStart)
+            {
+                end.Failed("the game lets nobody pick it up before the session's first landing");
+                yield break;
+            }
             var floor = Paths.Floor(item.transform.position, 4f);
-            if (floor == null)
+            var walk = new Outcome();
+            var looked = -100f;
+            if (floor != null)
+            {
+                yield return WalkTo(floor.Value, 1.1f, walk, () => stop?.Invoke() ?? (InReach() ? Seen : null));
+            }
+            else if (item.isInShipRoom && Here.Me.isInHangarShipRoom)
+            {
+                // The walkable map comes with a moon; in orbit there is none, and the ship's room is open enough to cross.
+                yield return WalkStraight(item.transform.position, 1.1f, walk, 4);
+            }
+            else
             {
                 end.Failed("it lies off the walkable map");
                 yield break;
             }
-            var walk = new Outcome();
-            yield return WalkTo(floor.Value, 1.1f, walk, stop);
-            if (!walk.Ok && (walk.Why == "dead" || Vector3.Distance(Here.Me.gameplayCamera.transform.position, item.transform.position) > 3.2f))
+            if (!walk.Ok && walk.Why != Seen && (walk.Why == "dead" || Vector3.Distance(Here.Me.gameplayCamera.transform.position, item.transform.position) > 3.2f))
             {
                 end.Failed(walk.Why);
                 yield break;
@@ -270,7 +361,7 @@ namespace Live.Tools
                     yield break;
                 }
                 var aim = new Outcome();
-                yield return Aim(c => c != null && c.GetComponent<GrabbableObject>() == item, PlacesOn(item.GetComponents<Collider>()), aim);
+                yield return Aim(c => c != null && c.GetComponent<GrabbableObject>() == item, InSight(item.GetComponents<Collider>()).Concat(PlacesOn(item.GetComponents<Collider>())), aim);
                 if (aim.Ok)
                 {
                     Controls.Press(Key.E);
@@ -295,8 +386,30 @@ namespace Live.Tools
                     yield return WalkTo(spot.Value, 0.4f, new Outcome(), stop);
                 }
             }
+            var covers = Covers(item);
             Controls.LookAhead();
-            end.Failed("it couldn't be picked up");
+            end.Failed(covers == null ? "it couldn't be picked up" : $"the {covers.itemProperties.itemName} lies in front of it: take that away first");
+
+            // Under machines and shelves an item can be taken from further away than one gets to it.
+            bool InReach()
+            {
+                if (Time.time < looked + 0.3f || !Here.Me.thisController.isGrounded || Vector3.Distance(Here.Me.gameplayCamera.transform.position, item.transform.position) > Here.Me.grabDistance)
+                {
+                    return false;
+                }
+                looked = Time.time;
+                return InSight(item.GetComponents<Collider>()).Any();
+            }
+        }
+
+        /// <summary>The number the game gives its slot for a tool, which the mouse wheel doesn't reach.</summary>
+        public const int ToolSlot = 50;
+
+        public static void PressToolSlot()
+        {
+            var key = InputSystem.actions.FindAction("UseUtilitySlot", true).controls.OfType<KeyControl>().FirstOrDefault()
+                ?? throw new ToolException("The game has no key for the tool's slot");
+            Controls.Press(key.keyCode);
         }
 
         /// <summary>Puts down everything carried, one by one.</summary>
@@ -308,7 +421,14 @@ namespace Live.Tools
                 var me = Here.Me;
                 if (me.currentlyHeldObjectServer == null)
                 {
-                    Controls.Scroll();
+                    if (me.ItemSlots.All(i => i == null))
+                    {
+                        PressToolSlot();
+                    }
+                    else
+                    {
+                        Controls.Scroll();
+                    }
                     yield return new WaitForSeconds(0.4f);
                     continue;
                 }
@@ -379,6 +499,36 @@ namespace Live.Tools
             }
         }
 
+        /// <summary>Whether the ground ends right ahead on a way that goes on at the other side, not down.</summary>
+        private static bool GapAhead(Vector3 me, Vector3 next)
+        {
+            var ahead = next - me;
+            var below = -ahead.y;
+            ahead.y = 0;
+            if (!Here.Me.thisController.isGrounded || below > 1.5f || ahead.magnitude < 1f)
+            {
+                return false;
+            }
+            return !Physics.Raycast(me + (ahead.normalized * 0.6f) + (Vector3.up * 0.5f), Vector3.down, 2.5f, WalkableMap.Solid, QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>Whether one gets on only ducked: something hangs at the height of the head here or a step ahead.</summary>
+        private static bool LowAhead(Vector3 me, Vector3 next)
+        {
+            var ahead = next - me;
+            ahead.y = 0;
+            if (ahead.sqrMagnitude < 0.01f)
+            {
+                return Here.Me.isCrouching;
+            }
+            // Somebody ducked is looked at a little behind too, not to rise into what is just passed.
+            var from = Here.Me.isCrouching ? me - (ahead.normalized * 0.4f) : me;
+            var far = Here.Me.isCrouching ? 1.3f : 0.9f;
+            var standing = Physics.CapsuleCast(from + (Vector3.up * 0.8f), from + (Vector3.up * 2f), 0.35f, ahead, far, Here.Round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)
+                || Physics.CheckCapsule(from + (Vector3.up * 0.8f), from + (Vector3.up * 2f), 0.35f, Here.Round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            return standing && !Physics.CapsuleCast(me + (Vector3.up * 0.8f), me + (Vector3.up * 1.1f), 0.35f, ahead, 0.9f, Here.Round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+        }
+
         private static IEnumerator StepAside(Vector3 next, bool right)
         {
             var ahead = next - Here.Feet;
@@ -404,6 +554,40 @@ namespace Live.Tools
         /// <summary>The layers the game's own reach looks at.</summary>
         private const int InteractableMask = 1073742656;
 
+        /// <summary>The other item in reach that a look at this one meets first, if any.</summary>
+        private static GrabbableObject? Covers(GrabbableObject item)
+        {
+            var eye = Here.Me.gameplayCamera.transform.position;
+            return Physics.Raycast(eye, item.transform.position - eye, out var hit, Here.Me.grabDistance, InteractableMask)
+                && hit.collider.TryGetComponent<GrabbableObject>(out var met) && met != item ? met : null;
+        }
+
+        /// <summary>The place on a thing that shows best where other things cover part of it, or none.</summary>
+        private static IEnumerable<Vector3> InSight(IEnumerable<Collider> colliders)
+        {
+            const int Across = 6;
+            var eye = Here.Me.gameplayCamera.transform.position;
+            foreach (var collider in colliders.Where(c => c.enabled))
+            {
+                var box = collider.bounds;
+                var seen = new List<Vector3>();
+                for (var i = 0; i < Across * Across * Across; i++)
+                {
+                    var part = new Vector3(i % Across, i / Across % Across, i / (Across * Across)) / (Across - 1);
+                    var place = box.min + Vector3.Scale(box.size, part);
+                    if (Physics.Raycast(eye, place - eye, out var hit, Here.Me.grabDistance, InteractableMask) && hit.collider == collider)
+                    {
+                        seen.Add(hit.point);
+                    }
+                }
+                if (seen.Count > 0)
+                {
+                    // The one amid the others: at an edge the look slips off.
+                    yield return seen.OrderBy(p => seen.Sum(q => Vector3.Distance(p, q))).First();
+                }
+            }
+        }
+
         private static IEnumerable<Vector3> PlacesOn(IEnumerable<Collider> colliders)
         {
             foreach (var collider in colliders.Where(c => c.enabled))
@@ -416,7 +600,7 @@ namespace Live.Tools
             }
         }
 
-        private static DoorLock? DoorAhead(Vector3 me, Vector3 next)
+        private static DoorLock? DoorAhead(Vector3 me, Vector3 next, bool open = false)
         {
             if (!Here.Me.isInsideFactory)
             {
@@ -432,7 +616,7 @@ namespace Live.Tools
             var reach = Mathf.Min(ahead.magnitude, 1.9f);
             foreach (var door in _doors)
             {
-                if (door == null || door.isLocked || (bool)DoorIsOpen.GetValue(door))
+                if (door == null || door.isLocked || (bool)DoorIsOpen.GetValue(door) != open)
                 {
                     continue;
                 }
@@ -457,27 +641,30 @@ namespace Live.Tools
             return collider != null ? collider.bounds.center : door.transform.position;
         }
 
-        private static IEnumerator OpenDoor(DoorLock door)
+        /// <summary>Opens a door, or closes an open one.</summary>
+        private static IEnumerator Work(DoorLock door)
         {
             Controls.Stand();
-            var opened = new Outcome();
-            yield return Use(door.doorTrigger, () => (bool)DoorIsOpen.GetValue(door), opened, 2.5f);
-            if (!opened.Ok && door.doorTriggerB != null)
+            var before = (bool)DoorIsOpen.GetValue(door);
+            var worked = new Outcome();
+            yield return Use(door.doorTrigger, () => (bool)DoorIsOpen.GetValue(door) != before, worked, 2.5f);
+            if (!worked.Ok && door.doorTriggerB != null)
             {
-                yield return Use(door.doorTriggerB, () => (bool)DoorIsOpen.GetValue(door), opened, 2.5f);
+                yield return Use(door.doorTriggerB, () => (bool)DoorIsOpen.GetValue(door) != before, worked, 2.5f);
             }
-            yield return new WaitForSeconds(opened.Ok ? 0.35f : 0.1f);
+            yield return new WaitForSeconds(worked.Ok ? 0.35f : 0.1f);
         }
 
         /// <summary>The ladder to take when the way goes straight up or down beside one.</summary>
         private static InteractTrigger? LadderTowards(Vector3 me, Vector3 next)
         {
-            if (Mathf.Abs(next.y - me.y) < 2.2f || Flat(me, next) > Mathf.Abs(next.y - me.y))
+            // A lower step is jumped. The way can begin and end some two metres off the ladder's own ends.
+            if (Mathf.Abs(next.y - me.y) < 1.2f || Flat(me, next) > Mathf.Abs(next.y - me.y) + 1.5f)
             {
                 return null;
             }
             var up = next.y > me.y;
-            if (!up && me.y - next.y < HarmlessDrop)
+            if (!up && me.y - next.y < Crossing.SafeDrop)
             {
                 // Stepping off is quicker than the ladder and doesn't hurt from here.
                 return null;
@@ -486,19 +673,91 @@ namespace Live.Tools
                 .FindObjectsByType<InteractTrigger>(FindObjectsSortMode.None)
                 .Where(t => t.isLadder && t.interactable && t.bottomOfLadderPosition != null && t.topOfLadderPosition != null)
                 .Where(t => Vector3.Distance(up ? t.bottomOfLadderPosition.position : t.topOfLadderPosition.position, me) < 3.5f)
+                .Where(t => Mathf.Abs((up ? t.topOfLadderPosition : t.bottomOfLadderPosition).position.y - next.y) < 2.5f)
                 .OrderBy(t => Vector3.Distance(t.transform.position, me))
                 .FirstOrDefault();
+        }
+
+        /// <summary>Presses the jump key; the game takes it from somebody who stands only.</summary>
+        private static IEnumerator Jump()
+        {
+            if (Here.Me.isCrouching)
+            {
+                Controls.Press(Key.LeftCtrl);
+                yield return new WaitForSeconds(0.3f);
+            }
+            Controls.Press(Key.Space);
+        }
+
+        /// <summary>Jumps onto a ledge, or over an edge and down.</summary>
+        private static IEnumerator JumpUp(Vector3 ledge)
+        {
+            Controls.LookAhead();
+            Controls.WalkTowards(ledge);
+            yield return new WaitForSeconds(0.1f);
+            // On a way down another roof or pipe can lie between, from which the map leads back up: on over that too.
+            var start = Here.Feet.y;
+            var down = start - ledge.y > 3f;
+            yield return Jump();
+            var until = Time.time + (down ? 3.5f : 1.2f);
+            while (Time.time < until && Flat(Here.Feet, ledge) > 0.3f && !(down && Here.Feet.y < start - 3f))
+            {
+                Controls.WalkTowards(ledge);
+                yield return null;
+            }
+            Controls.Stand();
+            yield return new WaitForSeconds(0.2f);
         }
 
         private static IEnumerator Climb(InteractTrigger ladder, bool up)
         {
             Controls.Stand();
-            var on = new Outcome();
-            yield return Use(ladder, () => Here.Me.isClimbingLadder, on, 4);
+            if (!Here.Me.isClimbingLadder)
+            {
+                if (!up && !Here.Me.isCrouching)
+                {
+                    // From above, a ladder begins under the edge, out of reach for somebody who stands.
+                    Controls.Press(Key.LeftCtrl);
+                    yield return new WaitForSeconds(0.6f);
+                }
+                if (up)
+                {
+                    // From further off, the edge above is in the way and the game refuses.
+                    yield return WalkStraight(WalkableMap.InFrontOf(ladder, 0.8f), 0.3f, new Outcome(), 1.5f);
+                }
+                // Getting on takes a moment, and another E meanwhile lets go again.
+                yield return Use(ladder, () => ladder.usingLadder, new Outcome(), 4);
+                var gotOn = Time.time + 3;
+                while (ladder.usingLadder && !Here.Me.isClimbingLadder && Time.time < gotOn)
+                {
+                    yield return null;
+                }
+                if (!Here.Me.isClimbingLadder)
+                {
+                    if (Here.Me.isCrouching)
+                    {
+                        Controls.Press(Key.LeftCtrl);
+                    }
+                    yield break;
+                }
+            }
             var until = Time.time + 15;
-            while (on.Ok && Here.Me.isClimbingLadder && Time.time < until)
+            var height = Here.Feet.y;
+            var moved = Time.time;
+            while (Here.Me.isClimbingLadder && Time.time < until)
             {
                 Controls.Hold(up ? Key.W : Key.S, true);
+                if (Mathf.Abs(Here.Feet.y - height) > 0.05f)
+                {
+                    height = Here.Feet.y;
+                    moved = Time.time;
+                }
+                else if (Time.time > moved + 0.7f)
+                {
+                    // Some ladders end a little under the ground they stand on; the game holds on there until E lets go.
+                    Controls.Press(Key.E);
+                    moved = Time.time;
+                }
                 yield return null;
             }
             Controls.Hold(Key.W, false);

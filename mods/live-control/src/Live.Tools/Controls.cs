@@ -28,6 +28,7 @@ namespace Live.Tools
         private static Body? _body;
         private static int _scroll;
         private static int _click;
+        private static bool _button;
         private static bool _sent;
 
         public static bool Sprint { get; set; }
@@ -114,12 +115,18 @@ namespace Live.Tools
             _click = PressFrames;
         }
 
+        public static void HoldButton(bool down)
+        {
+            _button = down;
+        }
+
         public static void LetGo()
         {
             Pressed.Clear();
             Held.Clear();
             _scroll = 0;
             _click = 0;
+            _button = false;
             _look = null;
             Stand();
         }
@@ -131,6 +138,8 @@ namespace Live.Tools
             return Vector3.Angle(camera.forward, place - camera.position);
         }
 
+        private static readonly bool InBackground = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("LC_WINDOW_IN_FRONT"));
+
         /// <summary>Once a frame: turns, then sends the keys.</summary>
         internal static void Tick()
         {
@@ -139,7 +148,7 @@ namespace Live.Tools
                 return;
             }
             // Only while the bot has something to do: otherwise the keyboard and mouse are the person's.
-            var busy = _walk != null || _look != null || Held.Count > 0 || Pressed.Count > 0 || _scroll > 0 || _click > 0;
+            var busy = _walk != null || _look != null || Held.Count > 0 || Pressed.Count > 0 || _scroll > 0 || _click > 0 || _button;
             if (busy || _sent)
             {
                 InputSystem.settings.backgroundBehavior = busy
@@ -149,7 +158,8 @@ namespace Live.Tools
                 Send();
             }
             _sent = busy;
-            AudioListener.volume = Application.isFocused ? IngamePlayerSettings.Instance.settings.masterVolume : 0f;
+            // The host keeps a game in the background silent.
+            AudioListener.volume = Application.isFocused && !InBackground ? IngamePlayerSettings.Instance.settings.masterVolume : 0f;
         }
 
         private static void Turn()
@@ -237,9 +247,9 @@ namespace Live.Tools
 
             var state = new MouseState { scroll = new Vector2(0, _scroll > 1 ? 120 : 0) };
             _scroll = Mathf.Max(0, _scroll - 1);
-            if (_click > 0)
+            if (_click > 0 || _button)
             {
-                _click--;
+                _click = Mathf.Max(0, _click - 1);
                 state = state.WithButton(MouseButton.Left);
             }
             InputSystem.QueueStateEvent(mouse, state);
@@ -261,6 +271,7 @@ namespace Live.Tools
         {
             Controls.Tick();
             RecordTools.Tick();
+            EventTools.Tick();
         }
     }
 }

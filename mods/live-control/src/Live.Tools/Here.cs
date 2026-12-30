@@ -29,7 +29,8 @@ namespace Live.Tools
         /// <summary>On the ground of a moon, with the ship standing there.</summary>
         public static bool Landed => Round.shipHasLanded && !Round.shipIsLeaving && !Round.inShipPhase;
 
-        public static List<GrabbableObject> Carried => Me.ItemSlots.Where(i => i != null).ToList();
+        /// <summary>In the slots of the mouse wheel, and in the one the game keeps for a tool.</summary>
+        public static List<GrabbableObject> Carried => Me.ItemSlots.Append(Me.ItemOnlySlot).Where(i => i != null).ToList();
 
         public static int FreeSlots => Me.ItemSlots.Count(i => i == null);
 
@@ -38,8 +39,8 @@ namespace Live.Tools
             .Where(i => i.itemProperties.isScrap && !i.deactivated)
             .ToList();
 
-        /// <summary>Scrap lying in the ship, ready to sell.</summary>
-        public static List<GrabbableObject> Stored => Scrap.Where(i => (i.isInShipRoom || i.isInElevator) && !i.isHeld).ToList();
+        /// <summary>Scrap lying in the ship's room. What lies on the deck outside it is gone when the ship leaves.</summary>
+        public static List<GrabbableObject> Stored => Scrap.Where(i => i.isInShipRoom && !i.isHeld).ToList();
 
         public static List<EnemyAI> Enemies => RoundManager.Instance.SpawnedEnemies
             .Where(e => e != null && !e.isEnemyDead)

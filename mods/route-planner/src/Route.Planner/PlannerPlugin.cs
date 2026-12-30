@@ -27,6 +27,7 @@ namespace Route.Planner
                 SecondsPerPiece = Config.Bind("Pace", "Seconds per piece", 2f, "Picking a piece up").Value,
                 SecondsPerDoor = Config.Bind("Pace", "Seconds per door", 4f, "Going in or out of the facility").Value,
                 SecondsAtShip = Config.Bind("Pace", "Seconds at the ship", 15f, "Putting a load down and setting out again").Value,
+                SwapsBothHanded = true,
             };
             Advisor.Start(Logger, pace, () => _steers.Value);
             var harmony = new Harmony(Info.Metadata.GUID);

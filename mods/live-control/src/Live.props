@@ -18,6 +18,7 @@
     <Reference Include="Assembly-CSharp-firstpass" HintPath="$(GameLibraries)/Assembly-CSharp-firstpass.dll" Private="false" />
     <Reference Include="DissonanceVoip" HintPath="$(GameLibraries)/DissonanceVoip.dll" Private="false" />
     <Reference Include="DunGen" HintPath="$(GameLibraries)/DunGen.dll" Private="false" />
+    <Reference Include="Unity.AI.Navigation" HintPath="$(GameLibraries)/Unity.AI.Navigation.dll" Private="false" />
     <Reference Include="Unity.InputSystem" HintPath="$(GameLibraries)/Unity.InputSystem.dll" Private="false" />
     <Reference Include="Unity.Netcode.Runtime" HintPath="$(GameLibraries)/Unity.Netcode.Runtime.dll" Private="false" />
     <Reference Include="Unity.TextMeshPro" HintPath="$(GameLibraries)/Unity.TextMeshPro.dll" Private="false" />
@@ -29,6 +30,7 @@
     <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(GameLibraries)/UnityEngine.ImageConversionModule.dll" Private="false" />
     <Reference Include="UnityEngine.PhysicsModule" HintPath="$(GameLibraries)/UnityEngine.PhysicsModule.dll" Private="false" />
     <Reference Include="UnityEngine.ScreenCaptureModule" HintPath="$(GameLibraries)/UnityEngine.ScreenCaptureModule.dll" Private="false" />
+    <Reference Include="UnityEngine.UnityWebRequestModule" HintPath="$(GameLibraries)/UnityEngine.UnityWebRequestModule.dll" Private="false" />
     <Reference Include="UnityEngine.UI" HintPath="$(GameLibraries)/UnityEngine.UI.dll" Private="false" />
   </ItemGroup>
 

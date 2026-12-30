@@ -1,7 +1,7 @@
 # Save tools
 
-An MCP server that reads the game's save files in full and writes changed copies, with the game closed.
-A save is only ever read. A copy goes into a new folder, under the name the game looks for.
+The MCP server `lethal-saves`. It reads the game's save files in full and writes
+changed copies, with the game closed. A save is only ever read. A copy goes into a new folder, under the name the game looks for.
 
 | Tool | Does |
 |---|---|
@@ -46,6 +46,11 @@ editor for it. No code is taken from either.
 version last played it, edits that use those numbers are refused, on its copies too. After an update, read the
 lists again with live control: `StartOfRound.Instance.allItemsList.itemsList`, `.unlockablesList.unlockables` and `.levels`.
 
+## In the game
+
+[`live-control/play/check-edit.mjs`](../live-control/play/check-edit.mjs) makes a copy with every kind of edit, loads it in the
+bot's game from a folder of its own, and compares each value before and after the game saves it again.
+
 ## Settings
 
 Both are required, and are read from the environment.
@@ -54,6 +59,17 @@ Both are required, and are read from the environment.
 |---|---|
 | `LC_SAVES` | The folders to read saves from, separated by `;` |
 | `LC_SAVE_COPIES` | The folder for copies. It has to exist, and can't be in a folder with saves |
+
+## Registering it in Claude
+
+From the repo's folder, in PowerShell. For a newer build, the first two lines are
+enough, once the sessions that use the server are closed: they keep its files open.
+
+```powershell
+New-Item -ItemType Directory -Force out\edited | Out-Null
+dotnet publish mods\save-tools\src\Save.Tools -c Release -o out\save-tools
+claude mcp add lethal-saves --scope user -e "LC_SAVES=$env:USERPROFILE/AppData/LocalLow/ZeekerssRBLX/Lethal Company;$PWD/out/bot-game/saves" -e "LC_SAVE_COPIES=$PWD/out/edited" -- dotnet "$PWD/out/save-tools/Save.Tools.dll"
+```
 
 ## Checks
 

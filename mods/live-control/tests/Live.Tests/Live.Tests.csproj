@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\src\Live.Protocol\Live.Protocol.csproj" />
     <!-- The parts of the player that decide without touching the game. -->
     <Compile Include="..\..\src\Live.Tools\Thinking\*.cs" LinkBase="Thinking" />
+    <Compile Include="..\..\src\Live.Host\Thinking\*.cs" LinkBase="Thinking" />
     <Using Include="Xunit" />
   </ItemGroup>
 

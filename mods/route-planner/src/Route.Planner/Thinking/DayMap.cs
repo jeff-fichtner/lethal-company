@@ -85,5 +85,11 @@ namespace Route.Planner.Thinking
 
         /// <summary>From stepping aboard with a load until setting out again.</summary>
         public float SecondsAtShip { get; set; }
+
+        /// <summary>
+        /// The game lets nobody take anything more with a two-handed piece in hand. The bots put it down for a small
+        /// one and take it up again; for a player it is the last piece of a load.
+        /// </summary>
+        public bool SwapsBothHanded { get; set; }
     }
 }
